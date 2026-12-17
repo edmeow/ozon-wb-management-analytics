@@ -774,9 +774,19 @@ describe('OverviewTab', () => {
   it('plots signed profit bars alongside the marketplace revenue donut', () => {
     render(<OverviewTab products={products} marketplaces={marketplaces} />);
 
-    expect(
-      screen.getByRole('img', { name: 'Доля выручки по маркетплейсам' }),
-    ).toBeInTheDocument();
+    const donut = screen.getByRole('img', { name: 'Доля выручки по маркетплейсам' });
+    expect(donut).toBeInTheDocument();
+    const donutColors = Array.from(donut.querySelectorAll('circle'))
+      .map((circle) => circle.getAttribute('stroke'))
+      .filter((stroke) => stroke && stroke !== '#F0ECE6');
+    expect(donutColors).toEqual(['#005BFF', '#FA47D8']);
+    const swatches = Array.from(
+      document.querySelectorAll<HTMLElement>('.expim-marketplaces-legend__swatch'),
+    );
+    expect(swatches).toHaveLength(2);
+    expect(swatches[0].style.background).toBe('rgb(0, 91, 255)');
+    expect(swatches[1].style.background).toBe('rgb(250, 71, 216)');
+
     const chart = screen.getByTestId('marketplace-profit-chart');
     const bars = within(chart).getAllByTestId('marketplace-profit-bar');
     expect(bars).toHaveLength(2);

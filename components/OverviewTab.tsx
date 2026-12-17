@@ -14,7 +14,10 @@ const PROFIT_COLOR = '#1E9E62';
 const LOSS_COLOR = '#D14343';
 const PROFIT_TEXT_COLOR = '#157A4A';
 const LOSS_TEXT_COLOR = '#B42318';
-const SERIES_COLORS = ['#F15A24', '#17171C', '#B83A0C', '#1E9E62'];
+const MARKETPLACE_COLORS: Record<MarketplaceReportItem['marketplace'], string> = {
+  ozon: '#005BFF',
+  wb: '#FA47D8',
+};
 const AXIS_COLOR = '#E8E3DC';
 const GRID_COLOR = '#F0ECE6';
 const LABEL_COLOR = '#736D65';
@@ -138,7 +141,7 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
         >
           <g transform="rotate(-90 80 80)">
             <circle cx={80} cy={80} r={radius} fill="none" stroke={GRID_COLOR} strokeWidth={strokeWidth} />
-            {marketplaces.map((item, index) => {
+            {marketplaces.map((item) => {
               const fraction = item.revenue_kop / totalRevenue;
               const length = fraction * circumference;
               const dashOffset = -offset;
@@ -150,7 +153,7 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
                   cy={80}
                   r={radius}
                   fill="none"
-                  stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
+                  stroke={MARKETPLACE_COLORS[item.marketplace]}
                   strokeWidth={strokeWidth}
                   strokeDasharray={`${length} ${circumference - length}`}
                   strokeDashoffset={dashOffset}
@@ -174,10 +177,10 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
       )}
       <div className="expim-marketplaces-legend">
         <div className="expim-chart-subtitle">Доля выручки</div>
-        {marketplaces.map((item, index) => {
+        {marketplaces.map((item) => {
           const share = hasRevenue ? (item.revenue_kop / totalRevenue) * 100 : null;
           const label = item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries';
-          const color = SERIES_COLORS[index % SERIES_COLORS.length];
+          const color = MARKETPLACE_COLORS[item.marketplace];
           const profitColor = item.profit_kop >= 0 ? PROFIT_TEXT_COLOR : LOSS_TEXT_COLOR;
           return (
             <div key={item.marketplace} className="expim-marketplaces-legend__row">

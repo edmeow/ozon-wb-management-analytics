@@ -760,15 +760,15 @@ body {
 }
 
 .expim-tag--ozon {
-  border-color: #F7C7B2;
-  background: var(--expim-orange-soft);
-  color: var(--expim-orange-text);
+  border-color: #B8D2FF;
+  background: #EAF2FF;
+  color: #0046C7;
 }
 
 .expim-tag--wb {
-  border-color: #D9D2EA;
-  background: #F1EEF8;
-  color: #3D356B;
+  border-color: #FBC4F0;
+  background: #FDE8FA;
+  color: #A6108A;
 }
 
 .expim-tag--muted {
