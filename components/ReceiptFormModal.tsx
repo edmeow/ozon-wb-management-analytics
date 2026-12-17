@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, App, DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -35,13 +35,26 @@ export function ReceiptFormModal({
   const { message } = App.useApp();
   const [form] = Form.useForm<ReceiptFormValues>();
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setError(null);
-  }, [open, defaultDate]);
+    if (!open) return;
+    setError(null);
+    form.resetFields();
+    form.setFieldsValue({
+      occurred_at: dayjs(defaultDate),
+      product_id: undefined,
+      quantity: 1,
+      unit_cost_rub: undefined,
+      receipt_number: '',
+      supplier: '',
+    });
+  }, [open, defaultDate, products, form]);
 
   const handleSubmit = async (values: ReceiptFormValues) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
@@ -66,6 +79,7 @@ export function ReceiptFormModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -78,8 +92,8 @@ export function ReceiptFormModal({
       cancelText="Отмена"
       confirmLoading={submitting}
       cancelButtonProps={{ disabled: submitting }}
-      maskClosable={!submitting}
-      destroyOnHidden
+      mask={{ closable: !submitting }}
+      forceRender
       width={520}
       onOk={() => form.submit()}
       onCancel={() => {
@@ -158,6 +172,7 @@ export function ReceiptFormModal({
             max={10_000_000}
             step={0.01}
             precision={2}
+            decimalSeparator=","
             style={{ width: '100%' }}
           />
         </Form.Item>

@@ -876,8 +876,12 @@ describe('DashboardClient stock requests', () => {
   });
 });
 
-function selectOption(label: string, optionText: string) {
-  const combobox = screen.getByLabelText(label);
+function selectOption(
+  label: string,
+  optionText: string,
+  root: Pick<typeof screen, 'getByLabelText'> = screen,
+) {
+  const combobox = root.getByLabelText(label);
   fireEvent.mouseDown(combobox);
   const option = screen.getByTitle(optionText);
   fireEvent.click(option);
@@ -1026,5 +1030,475 @@ describe('ReceiptFormModal', () => {
       await screen.findByText('Введите цену закупки за единицу'),
     ).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+function renderInApp(ui: React.ReactElement) {
+  return render(
+    <ConfigProvider>
+      <App>{ui}</App>
+    </ConfigProvider>,
+  );
+}
+
+function renderSaleModal(
+  props: Partial<React.ComponentProps<typeof SaleFormModal>> = {},
+) {
+  const onCancel = props.onCancel ?? vi.fn();
+  const onSuccess = props.onSuccess ?? vi.fn();
+  return renderInApp(
+    <SaleFormModal
+      open
+      products={[products[1]]}
+      defaultDate="2025-12-08"
+      onCancel={onCancel}
+      onSuccess={onSuccess}
+      {...props}
+    />,
+  );
+}
+
+function renderReceiptModal(
+  props: Partial<React.ComponentProps<typeof ReceiptFormModal>> = {},
+) {
+  const onCancel = props.onCancel ?? vi.fn();
+  const onSuccess = props.onSuccess ?? vi.fn();
+  return renderInApp(
+    <ReceiptFormModal
+      open
+      products={[products[1]]}
+      defaultDate="2025-12-08"
+      onCancel={onCancel}
+      onSuccess={onSuccess}
+      {...props}
+    />,
+  );
+}
+
+describe('SaleFormModal reopen reset', () => {
+  it('clears the draft and applies the new default date on reopen', async () => {
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
+    const tree = (open: boolean, defaultDate: string) => (
+      <ConfigProvider>
+        <App>
+          <SaleFormModal
+            open={open}
+            products={[products[1]]}
+            defaultDate={defaultDate}
+            onCancel={onCancel}
+            onSuccess={onSuccess}
+          />
+        </App>
+      </ConfigProvider>
+    );
+    const { rerender } = render(tree(true, '2025-12-08'));
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    fireEvent.change(screen.getByLabelText('Номер продажи'), { target: { value: 'WB-1' } });
+    fireEvent.change(screen.getByLabelText('Комиссия, ₽'), { target: { value: '10' } });
+
+    rerender(tree(false, '2025-12-08'));
+    rerender(tree(true, '2025-12-09'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Дата продажи')).toHaveValue('09.12.2025');
+    });
+    expect(screen.getByLabelText('Количество')).toHaveValue('1');
+    expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toHaveValue('');
+    expect(screen.getByLabelText('Номер продажи')).toHaveValue('');
+    expect(screen.getByLabelText('Комиссия, ₽')).toHaveValue('0,00');
+    expect(screen.queryByTitle('Товар Б (B)')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Wildberries')).not.toBeInTheDocument();
+  });
+});
+
+describe('ReceiptFormModal reopen reset', () => {
+  it('clears the draft and applies the new default date on reopen', async () => {
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
+    const tree = (open: boolean, defaultDate: string) => (
+      <ConfigProvider>
+        <App>
+          <ReceiptFormModal
+            open={open}
+            products={[products[1]]}
+            defaultDate={defaultDate}
+            onCancel={onCancel}
+            onSuccess={onSuccess}
+          />
+        </App>
+      </ConfigProvider>
+    );
+    const { rerender } = render(tree(true, '2025-12-08'));
+
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(screen.getByLabelText('Номер поступления'), { target: { value: 'P-1' } });
+    fireEvent.change(screen.getByLabelText('Поставщик'), { target: { value: 'Поставщик 1' } });
+
+    rerender(tree(false, '2025-12-08'));
+    rerender(tree(true, '2025-12-09'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Дата поступления')).toHaveValue('09.12.2025');
+    });
+    expect(screen.getByLabelText('Количество')).toHaveValue('1');
+    expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toHaveValue('');
+    expect(screen.getByLabelText('Номер поступления')).toHaveValue('');
+    expect(screen.getByLabelText('Поставщик')).toHaveValue('');
+    expect(screen.queryByTitle('Товар Б (B)')).not.toBeInTheDocument();
+  });
+});
+
+describe('SaleFormModal double submit guard', () => {
+  it('ignores a second submit while the first request is pending', async () => {
+    const pending = deferred<Response>();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(pending.promise);
+    const onSuccess = vi.fn();
+    renderSaleModal({ onSuccess });
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+    const form = document.getElementById('sale-form') as HTMLFormElement;
+    fireEvent.submit(form);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve(jsonResponse({ ok: true }, 201));
+      await pending.promise;
+    });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReceiptFormModal double submit guard', () => {
+  it('ignores a second submit while the first request is pending', async () => {
+    const pending = deferred<Response>();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockReturnValue(pending.promise);
+    const onSuccess = vi.fn();
+    renderReceiptModal({ onSuccess });
+
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+      target: { value: '500' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+    const form = document.getElementById('receipt-form') as HTMLFormElement;
+    fireEvent.submit(form);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      pending.resolve(jsonResponse({ ok: true }, 201));
+      await pending.promise;
+    });
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Russian decimal separator in money fields', () => {
+  it('parses comma decimals in SaleFormModal as rubles', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    const onSuccess = vi.fn();
+    renderSaleModal({ onSuccess });
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '12,34' },
+    });
+    fireEvent.change(screen.getByLabelText('Комиссия, ₽'), { target: { value: '1,23' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      unit_price_kop: 1234,
+      expenses: {
+        commission_kop: 123,
+        logistics_kop: 0,
+        advertising_kop: 0,
+      },
+    });
+  });
+
+  it('parses comma decimals in ReceiptFormModal as rubles', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    const onSuccess = vi.fn();
+    renderReceiptModal({ onSuccess });
+
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+      target: { value: '12,34' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toMatchObject({ unit_cost_kop: 1234 });
+  });
+});
+
+function mockReadableDashboard(
+  overrides: {
+    dashboard?: DashboardResponse;
+    stockHandler?: (url: string) => Promise<Response>;
+  } = {},
+) {
+  const period = overrides.dashboard?.period ?? dashboard.period;
+  return (input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    if (url === '/api/reset') {
+      return Promise.resolve(
+        jsonResponse({
+          status: 'ok',
+          seeded: { products: 2 },
+          period: { from: '2025-12-01', to: '2025-12-07' },
+        }),
+      );
+    }
+    if (url.startsWith('/api/stock')) {
+      if (overrides.stockHandler) return overrides.stockHandler(url);
+      return Promise.resolve(jsonResponse(stockData));
+    }
+    if (url.startsWith('/api/dashboard')) {
+      return Promise.resolve(
+        jsonResponse(overrides.dashboard ?? dashboard),
+      );
+    }
+    if (url.startsWith('/api/products')) {
+      return Promise.resolve(jsonResponse({ period, items: products }));
+    }
+    if (url.startsWith('/api/marketplaces')) {
+      return Promise.resolve(jsonResponse({ period, items: marketplaces }));
+    }
+    if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
+    if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
+    return Promise.resolve(
+      jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
+    );
+  };
+}
+
+describe('DashboardClient reset fencing', () => {
+  it('invalidates a pending stock lookup at reset start and disables stock controls', async () => {
+    const staleStock = deferred<Response>();
+    const resetRequest = deferred<Response>();
+    let stockCalls = 0;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url === '/api/reset') return resetRequest.promise;
+        if (url.startsWith('/api/stock')) {
+          stockCalls += 1;
+          if (stockCalls === 1) return staleStock.promise;
+        }
+        return mockReadableDashboard()(input, init);
+      });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+    await waitFor(() => {
+      expect(stockCalls).toBe(1);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Дата остатков')).toBeDisabled();
+    });
+    expect(screen.getByText('На дату').closest('button')).toBeDisabled();
+
+    await act(async () => {
+      staleStock.resolve(
+        jsonResponse({
+          ...stockData,
+          date: '2025-12-05',
+          totals: { quantity_remaining: 99, value_kop: 99900 },
+        }),
+      );
+      await staleStock.promise;
+    });
+    expect(screen.queryByText('999,00 ₽')).not.toBeInTheDocument();
+    expect(screen.queryByText('99 шт')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Дата остатков')).toHaveValue('07.12.2025');
+
+    await act(async () => {
+      resetRequest.resolve(
+        jsonResponse({
+          status: 'ok',
+          seeded: { products: 2 },
+          period: { from: '2025-12-01', to: '2025-12-07' },
+        }),
+      );
+      await resetRequest.promise;
+    });
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        expect.anything(),
+      );
+    });
+  });
+
+  it('keeps the old period when the post-reset refresh fails and allows Retry', async () => {
+    const initialPeriod = { from: '2025-12-02', to: '2025-12-07' };
+    const initialWithPeriod = {
+      ...initialData,
+      dashboard: { ...dashboard, period: initialPeriod },
+      products: { ...initialData.products, period: initialPeriod },
+      marketplaces: { ...initialData.marketplaces, period: initialPeriod },
+    };
+    let failReads = true;
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url === '/api/reset') {
+          return Promise.resolve(
+            jsonResponse({
+              status: 'ok',
+              seeded: { products: 2 },
+              period: { from: '2025-12-01', to: '2025-12-07' },
+            }),
+          );
+        }
+        if (failReads && url.startsWith('/api/dashboard')) {
+          return Promise.resolve(
+            jsonResponse(
+              { error: { code: 'INTERNAL_ERROR', message: 'Сбой загрузки' } },
+              500,
+            ),
+          );
+        }
+        return mockReadableDashboard()(input, init);
+      });
+
+    renderInApp(<DashboardClient initialData={initialWithPeriod} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    expect(await screen.findByText('Сбой загрузки')).toBeInTheDocument();
+    const rangeInputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('.app-header .ant-picker-range input'),
+    );
+    expect(rangeInputs[0].value).toBe('02.12.2025');
+    expect(rangeInputs[1].value).toBe('07.12.2025');
+    const retryButton = screen.getByRole('button', { name: 'Повторить' });
+    expect(retryButton).toBeEnabled();
+
+    failReads = false;
+    fireEvent.click(retryButton);
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        expect.anything(),
+      );
+    });
+    await waitFor(() => {
+      expect(rangeInputs[0].value).toBe('01.12.2025');
+    });
+    expect(rangeInputs[1].value).toBe('07.12.2025');
+  });
+
+  it('uses the latest applied stock date when refreshing after a write', async () => {
+    const stockLookup = deferred<Response>();
+    const saleWrite = deferred<Response>();
+    const stockRequests: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url === '/api/sales' && init?.method === 'POST') return saleWrite.promise;
+        if (url.startsWith('/api/stock')) {
+          stockRequests.push(url);
+          if (stockRequests.length === 1) return stockLookup.promise;
+        }
+        return mockReadableDashboard()(input, init);
+      });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
+    const stockPicker = picker.closest('.ant-picker') as HTMLElement;
+    fireEvent.mouseDown(stockPicker);
+    fireEvent.click(stockPicker);
+    clickPickerDay(5);
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+    await waitFor(() => expect(stockRequests).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+    const modal = document
+      .getElementById('sale-form')!
+      .closest('.ant-modal') as HTMLElement;
+    const modalQueries = within(modal);
+    selectOption('Площадка', 'Wildberries', modalQueries);
+    selectOption('Товар', 'Товар Б (B)', modalQueries);
+    fireEvent.change(modalQueries.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '100' },
+    });
+    fireEvent.click(modalQueries.getByRole('button', { name: 'Добавить продажу' }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/sales',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    await act(async () => {
+      stockLookup.resolve(jsonResponse({ ...stockData, date: '2025-12-05' }));
+      await stockLookup.promise;
+    });
+    await waitFor(() => expect(screen.getByLabelText('Дата остатков')).toHaveValue('05.12.2025'));
+
+    await act(async () => {
+      saleWrite.resolve(jsonResponse({ ok: true }, 201));
+      await saleWrite.promise;
+    });
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(
+          ([input]) => String(input).startsWith('/api/dashboard?from='),
+        ),
+      ).toBe(true);
+    });
+    expect(stockRequests.filter((url) => url === '/api/stock?date=2025-12-05')).toHaveLength(2);
   });
 });

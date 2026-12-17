@@ -96,6 +96,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   });
   const refreshSeqRef = useRef(0);
   const stockSeqRef = useRef(0);
+  const periodRef = useRef<Period>(initialData.dashboard.period);
+  const stockDateRef = useRef<string | null>(initialStockDate);
 
   useEffect(() => {
     setStockDateInput(stockDate ? dayjs(stockDate) : null);
@@ -138,6 +140,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       ]);
       if (!isCurrent()) return;
       const appliedStockDate = nextStock.date ?? nextStockDate;
+      periodRef.current = nextDashboard.period;
+      stockDateRef.current = appliedStockDate;
       setDashboard(nextDashboard);
       setProducts(nextProducts);
       setMarketplaces(nextMarketplaces);
@@ -172,22 +176,25 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
   const handleReceiptSuccess = () => {
     setReceiptOpen(false);
-    void refreshAll(period.from, period.to, stockDate);
+    void refreshAll(periodRef.current.from, periodRef.current.to, stockDateRef.current);
   };
 
   const handleSaleSuccess = () => {
     setSaleOpen(false);
-    void refreshAll(period.from, period.to, stockDate);
+    void refreshAll(periodRef.current.from, periodRef.current.to, stockDateRef.current);
   };
 
   const handleReset = async () => {
     setResetting(true);
+    // Invalidate every outstanding read before the reset request starts.
+    refreshSeqRef.current += 1;
+    stockSeqRef.current += 1;
+    setLoading(false);
+    setStockLoading(false);
+    setStockError(null);
     try {
       const response = await apiFetch<ResetResponse>('/api/reset', { method: 'POST' });
       message.success('Демо-данные восстановлены');
-      setPeriod(response.period);
-      setStockDate(response.period.to);
-      setStockDateInput(response.period.to ? dayjs(response.period.to) : null);
       setReceiptOpen(false);
       setSaleOpen(false);
       setSaleDetailsId(null);
@@ -212,6 +219,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       const nextStock = await apiFetch<StockResponse>(`/api/stock${buildStockQuery(date)}`);
       if (!isCurrent()) return;
       const appliedStockDate = nextStock.date ?? date;
+      stockDateRef.current = appliedStockDate;
       setStock(nextStock);
       setStockDate(appliedStockDate);
       setStockDateInput(dayjs(appliedStockDate));
@@ -243,7 +251,12 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
               title="Не удалось загрузить данные"
               description={error}
               action={
-                <Button size="small" onClick={handleRetry} loading={loading}>
+                <Button
+                  size="small"
+                  onClick={handleRetry}
+                  loading={loading}
+                  disabled={resetting}
+                >
                   Повторить
                 </Button>
               }
@@ -344,13 +357,13 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                             value={stockDateInput}
                             onChange={(value) => setStockDateInput(value)}
                             allowClear={false}
-                            disabled={loading || stockLoading}
+                            disabled={loading || stockLoading || resetting}
                           />
                           <Button
                             type="primary"
                             onClick={() => void handleApplyStockDate()}
                             loading={stockLoading}
-                            disabled={!stockDateInput || loading}
+                            disabled={!stockDateInput || loading || resetting}
                           >
                             На дату
                           </Button>
