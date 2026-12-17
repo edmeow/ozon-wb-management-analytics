@@ -6,6 +6,11 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
 import { apiFetch } from '@/lib/client-api';
+import {
+  moneyValidator,
+  parseFormNumber,
+  quantityValidator,
+} from '@/lib/form-validation';
 import type { Marketplace, ProductReportItem } from '@/lib/types';
 
 interface SaleFormModalProps {
@@ -28,8 +33,8 @@ interface SaleFormValues {
   advertising_rub?: number | null;
 }
 
-function toKop(value: number | null | undefined): number {
-  return Math.round((value ?? 0) * 100);
+function toKop(value: number | string | null | undefined): number {
+  return Math.round((parseFormNumber(value) ?? 0) * 100);
 }
 
 const MARKETPLACE_OPTIONS: { value: Marketplace; label: string }[] = [
@@ -86,7 +91,7 @@ export function SaleFormModal({
           ...(saleNumber ? { sale_number: saleNumber } : {}),
           occurred_at: values.occurred_at.format('YYYY-MM-DD'),
           product_id: values.product_id,
-          quantity: values.quantity,
+          quantity: Number(parseFormNumber(values.quantity)),
           unit_price_kop: toKop(values.unit_price_rub),
           expenses: {
             commission_kop: toKop(values.commission_rub),
@@ -176,33 +181,20 @@ export function SaleFormModal({
           name="quantity"
           rules={[
             { required: true, message: 'Укажите количество' },
-            {
-              type: 'number',
-              min: 1,
-              max: 1_000_000,
-              message: 'Количество должно быть целым числом от 1 до 1 000 000',
-            },
+            { validator: quantityValidator },
           ]}
         >
-          <InputNumber
-            min={1}
-            max={1_000_000}
-            precision={0}
-            step={1}
-            style={{ width: '100%' }}
-          />
+          <InputNumber decimalSeparator="," step={1} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Цена продажи за единицу, ₽"
           name="unit_price_rub"
           rules={[
             { required: true, message: 'Введите цену продажи за единицу' },
-            { type: 'number', min: 0, message: 'Цена не может быть отрицательной' },
+            { validator: moneyValidator(true) },
           ]}
         >
           <InputNumber
-            min={0}
-            max={10_000_000}
             step={0.01}
             precision={2}
             decimalSeparator=","
@@ -219,11 +211,9 @@ export function SaleFormModal({
         <Form.Item
           label="Комиссия, ₽"
           name="commission_rub"
-          rules={[{ type: 'number', min: 0, message: 'Сумма не может быть отрицательной' }]}
+          rules={[{ validator: moneyValidator(false) }]}
         >
           <InputNumber
-            min={0}
-            max={10_000_000}
             step={0.01}
             precision={2}
             decimalSeparator=","
@@ -233,11 +223,9 @@ export function SaleFormModal({
         <Form.Item
           label="Логистика, ₽"
           name="logistics_rub"
-          rules={[{ type: 'number', min: 0, message: 'Сумма не может быть отрицательной' }]}
+          rules={[{ validator: moneyValidator(false) }]}
         >
           <InputNumber
-            min={0}
-            max={10_000_000}
             step={0.01}
             precision={2}
             decimalSeparator=","
@@ -247,11 +235,9 @@ export function SaleFormModal({
         <Form.Item
           label="Реклама, ₽"
           name="advertising_rub"
-          rules={[{ type: 'number', min: 0, message: 'Сумма не может быть отрицательной' }]}
+          rules={[{ validator: moneyValidator(false) }]}
         >
           <InputNumber
-            min={0}
-            max={10_000_000}
             step={0.01}
             precision={2}
             decimalSeparator=","

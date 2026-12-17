@@ -7,6 +7,7 @@ import {
   createReceipt,
   createSale,
   getDashboard,
+  getDashboardSnapshot,
   getMarketplacesReport,
   getProductsReport,
   getSaleDetails,
@@ -141,6 +142,91 @@ describe('accounting', () => {
       profit_kop: 65000,
       margin_pct: 21.67,
     });
+  });
+
+  it('getDashboardSnapshot возвращает согласованный набор seed-данных', () => {
+    const snapshot = getDashboardSnapshot(db);
+    const dashboard = getDashboard(db);
+    const from = dashboard.period.from ?? undefined;
+    const to = dashboard.period.to ?? undefined;
+    expect(snapshot).toEqual({
+      dashboard,
+      products: getProductsReport(db, from, to),
+      marketplaces: getMarketplacesReport(db, from, to),
+      receipts: getReceipts(db, from, to),
+      sales: getSales(db, from, to),
+      stock: getStock(db, to),
+    });
+    expect(snapshot.dashboard.revenue_kop).toBe(690000);
+    expect(snapshot.dashboard.profit_kop).toBe(161000);
+    expect(snapshot.stock).toMatchObject({
+      date: '2025-12-07',
+      totals: { quantity_remaining: 4, value_kop: 280000 },
+    });
+
+    const custom = getDashboardSnapshot(db, '2025-12-05', '2025-12-06', '2025-12-05');
+    expect(custom.dashboard).toEqual(getDashboard(db, '2025-12-05', '2025-12-06'));
+    expect(custom.products).toEqual(
+      getProductsReport(db, '2025-12-05', '2025-12-06'),
+    );
+    expect(custom.marketplaces).toEqual(
+      getMarketplacesReport(db, '2025-12-05', '2025-12-06'),
+    );
+    expect(custom.receipts).toEqual(getReceipts(db, '2025-12-05', '2025-12-06'));
+    expect(custom.sales).toEqual(getSales(db, '2025-12-05', '2025-12-06'));
+    expect(custom.stock).toEqual(getStock(db, '2025-12-05'));
+    expect(custom.stock.date).toBe('2025-12-05');
+  });
+
+  it('FIFO в один день: доступность партии с той же датой и порядок (lot_date, id) / (occurred_at, id)', () => {
+    const lotA = createReceipt(db, {
+      occurred_at: '2025-12-10',
+      product_id: 1,
+      quantity: 1,
+      unit_cost_kop: 120000,
+    });
+    const lotB = createReceipt(db, {
+      occurred_at: '2025-12-10',
+      product_id: 1,
+      quantity: 1,
+      unit_cost_kop: 130000,
+    });
+    const saleA = createSale(db, {
+      marketplace: 'ozon',
+      occurred_at: '2025-12-10',
+      product_id: 1,
+      quantity: 2,
+      unit_price_kop: 200000,
+    });
+    const saleB = createSale(db, {
+      marketplace: 'wb',
+      occurred_at: '2025-12-10',
+      product_id: 1,
+      quantity: 1,
+      unit_price_kop: 200000,
+    });
+
+    expect(lotA.lot.id).toBeLessThan(lotB.lot.id);
+    expect(saleA.sale.id).toBeLessThan(saleB.sale.id);
+    expect(getSaleAllocations(db, saleA.sale.id)).toEqual([
+      { stock_lot_id: 2, quantity: 1, unit_cost_kop: 100000, cost_kop: 100000 },
+      {
+        stock_lot_id: lotA.lot.id,
+        quantity: 1,
+        unit_cost_kop: 120000,
+        cost_kop: 120000,
+      },
+    ]);
+    expect(getSaleAllocations(db, saleB.sale.id)).toEqual([
+      {
+        stock_lot_id: lotB.lot.id,
+        quantity: 1,
+        unit_cost_kop: 130000,
+        cost_kop: 130000,
+      },
+    ]);
+    expect(saleA.totals.cost_kop).toBe(220000);
+    expect(saleB.totals.cost_kop).toBe(130000);
   });
 
   it('сценарий 2: backdated-поступление 02.12 пересчитывает FIFO и метрики', () => {

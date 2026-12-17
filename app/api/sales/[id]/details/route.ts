@@ -1,13 +1,14 @@
-import { z } from 'zod';
 import { getSaleDetails } from '@/lib/accounting';
 import { getDb } from '@/lib/db';
 import { handleRouteError, jsonResponse, queryToObject } from '@/lib/http';
-import { NotFoundError, saleIdParamSchema } from '@/lib/validation';
+import {
+  NotFoundError,
+  emptyQuerySchema,
+  saleIdParamSchema,
+} from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-const emptyQuerySchema = z.object({}).strict();
 
 export async function GET(
   request: Request,

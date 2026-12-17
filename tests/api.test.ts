@@ -27,6 +27,7 @@ import * as marketplacesRoute from '@/app/api/marketplaces/route';
 import * as receiptsRoute from '@/app/api/receipts/route';
 import * as salesRoute from '@/app/api/sales/route';
 import * as saleDetailsRoute from '@/app/api/sales/[id]/details/route';
+import * as snapshotRoute from '@/app/api/snapshot/route';
 import * as stockRoute from '@/app/api/stock/route';
 
 let db: Database.Database;
@@ -82,6 +83,7 @@ describe('route handler flags', () => {
       receiptsRoute,
       salesRoute,
       saleDetailsRoute,
+      snapshotRoute,
       stockRoute,
       resetRoute,
     ]) {
@@ -266,6 +268,19 @@ describe('GET /api/receipts', () => {
       unit_cost_kop: 80000,
       total_cost_kop: 80000,
     });
+    expect(body.items[1]).toEqual({
+      id: 2,
+      receipt_number: 'П-002',
+      supplier: 'Поставщик 1',
+      occurred_at: '2025-12-03',
+      product_id: 1,
+      product_name: 'Товар А',
+      lot_id: 2,
+      lot_date: '2025-12-03',
+      quantity: 3,
+      unit_cost_kop: 100000,
+      total_cost_kop: 300000,
+    });
     expect(body.items[0]).toEqual({
       id: 3,
       receipt_number: 'П-003',
@@ -370,6 +385,18 @@ describe('GET /api/stock', () => {
     const body = await json<StockResponse>(res);
     expect(body.items).toHaveLength(3);
     expect(body.items.map((item) => item.lot_id)).toEqual([1, 2, 3]);
+    expect(body.items[0]).toEqual({
+      product_id: 1,
+      internal_sku: 'A',
+      product_name: 'Товар А',
+      lot_id: 1,
+      lot_date: '2025-12-01',
+      quantity_received: 1,
+      quantity_used: 1,
+      quantity_remaining: 0,
+      unit_cost_kop: 80000,
+      value_kop: 0,
+    });
     expect(body.items[1]).toEqual({
       product_id: 1,
       internal_sku: 'A',
@@ -426,6 +453,90 @@ describe('GET /api/stock', () => {
     expect(productA.reduce((sum, item) => sum + item.value_kop, 0)).toBe(100000);
     expect(productB.reduce((sum, item) => sum + item.quantity_remaining, 0)).toBe(5);
     expect(productB.reduce((sum, item) => sum + item.value_kop, 0)).toBe(300000);
+  });
+});
+
+describe('GET /api/snapshot', () => {
+  it('returns the exact bundle of all read models for the default period', async () => {
+    const res = await snapshotRoute.GET(get('/api/snapshot'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = await json<Record<string, unknown>>(res);
+
+    const dashboard = await json(
+      await dashboardRoute.GET(get('/api/dashboard')),
+    );
+    const products = await json(await productsRoute.GET(get('/api/products')));
+    const marketplaces = await json(
+      await marketplacesRoute.GET(get('/api/marketplaces')),
+    );
+    const receipts = await json(await receiptsRoute.GET(get('/api/receipts')));
+    const sales = await json(await salesRoute.GET(get('/api/sales')));
+    const stock = await json(await stockRoute.GET(get('/api/stock')));
+
+    expect(body).toEqual({ dashboard, products, marketplaces, receipts, sales, stock });
+    expect(body.dashboard).toMatchObject({
+      period: { from: '2025-12-01', to: '2025-12-07' },
+      revenue_kop: 690000,
+      profit_kop: 161000,
+    });
+    expect(body.stock).toMatchObject({
+      date: '2025-12-07',
+      totals: { quantity_remaining: 4, value_kop: 280000 },
+    });
+  });
+
+  it('applies explicit from/to and an independent stock date', async () => {
+    const query = 'from=2025-12-05&to=2025-12-06&date=2025-12-05';
+    const res = await snapshotRoute.GET(get(`/api/snapshot?${query}`));
+    expect(res.status).toBe(200);
+    const body = await json<Record<string, unknown>>(res);
+
+    const dashboard = await json(
+      await dashboardRoute.GET(get(`/api/dashboard?from=2025-12-05&to=2025-12-06`)),
+    );
+    const products = await json(
+      await productsRoute.GET(get(`/api/products?from=2025-12-05&to=2025-12-06`)),
+    );
+    const marketplaces = await json(
+      await marketplacesRoute.GET(get(`/api/marketplaces?from=2025-12-05&to=2025-12-06`)),
+    );
+    const receipts = await json(
+      await receiptsRoute.GET(get(`/api/receipts?from=2025-12-05&to=2025-12-06`)),
+    );
+    const sales = await json(
+      await salesRoute.GET(get(`/api/sales?from=2025-12-05&to=2025-12-06`)),
+    );
+    const stock = await json(
+      await stockRoute.GET(get('/api/stock?date=2025-12-05')),
+    );
+
+    expect(body).toEqual({ dashboard, products, marketplaces, receipts, sales, stock });
+    expect(body.stock).toMatchObject({
+      date: '2025-12-05',
+      totals: { quantity_remaining: 7, value_kop: 500000 },
+    });
+  });
+
+  it('rejects extra, repeated and invalid query parameters', async () => {
+    for (const path of [
+      '/api/snapshot?extra=1',
+      '/api/snapshot?from=2025-12-01&to=2025-12-07&extra=1',
+      '/api/snapshot?from=2025-12-01&from=2025-12-02&to=2025-12-07',
+      '/api/snapshot?date=2025-12-01&date=2025-12-02',
+      '/api/snapshot?date=2025-02-30',
+    ]) {
+      const res = await snapshotRoute.GET(get(path));
+      expect(res.status).toBe(400);
+      const body = await json<ApiErrorBody>(res);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(Array.isArray(body.error.details)).toBe(true);
+      expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
+      expect((body.error.details as Array<{ message: string }>).every((detail) =>
+        /[А-Яа-яЁё]/.test(detail.message),
+      )).toBe(true);
+    }
   });
 });
 
@@ -521,8 +632,9 @@ describe('GET /api/sales/:id/details', () => {
     expect(res.status).toBe(400);
     const body = await json<ApiErrorBody>(res);
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    expect(Array.isArray(body.error.details)).toBe(true);
-    expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
+    expect(body.error.details).toEqual([
+      { path: '', message: 'Лишние поля запрещены' },
+    ]);
   });
 
   it('rejects repeated query keys on details', async () => {
@@ -548,14 +660,9 @@ describe('GET /api/sales/:id/details', () => {
     expect(res.status).toBe(400);
     const body = await json<ApiErrorBody>(res);
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    const details = body.error.details as Array<{ path: string; message: string }>;
-    expect(details.length).toBeGreaterThan(0);
-    expect(
-      details.some(
-        (detail) =>
-          detail.path === '__proto__' || detail.message.includes('__proto__'),
-      ),
-    ).toBe(true);
+    expect(body.error.details).toEqual([
+      { path: '', message: 'Лишние поля запрещены' },
+    ]);
   });
 
   it('rejects repeated __proto__ query keys on details', async () => {
@@ -588,6 +695,7 @@ describe('query and path validation', () => {
     },
     { name: 'receipts', handler: receiptsRoute.GET, path: '/api/receipts' },
     { name: 'sales', handler: salesRoute.GET, path: '/api/sales' },
+    { name: 'snapshot', handler: snapshotRoute.GET, path: '/api/snapshot' },
   ];
 
   it.each(endpoints)(
@@ -903,6 +1011,40 @@ describe('lib/http helpers', () => {
     );
   });
 
+  it('handleRouteError maps nested Zod errors to dotted paths with Russian messages', async () => {
+    const { handleRouteError } = await import('@/lib/http');
+    const { createSaleSchema } = await import('@/lib/validation');
+    let caught: unknown;
+    try {
+      createSaleSchema.parse({
+        marketplace: 'ozon',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: 100,
+        expenses: {
+          commission_kop: 0,
+          logistics_kop: -1,
+          advertising_kop: 0,
+        },
+      });
+    } catch (error) {
+      caught = error;
+    }
+    const res = handleRouteError(caught);
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'expenses.logistics_kop',
+          message: 'logistics_kop: не может быть отрицательным',
+        }),
+      ]),
+    );
+  });
+
   it('handleRouteError maps ProductNotFoundError to 422 PRODUCT_NOT_FOUND', async () => {
     const { handleRouteError } = await import('@/lib/http');
     const res = handleRouteError(new ProductNotFoundError(42));
@@ -1118,6 +1260,9 @@ describe('POST /api/sales', () => {
     const dashboardBefore = await json<DashboardResponse>(
       await dashboardRoute.GET(get('/api/dashboard')),
     );
+    const allocationsBefore = db
+      .prepare('SELECT * FROM fifo_allocations ORDER BY id ASC')
+      .all();
 
     const res = await salesRoute.POST(
       post('/api/sales', {
@@ -1138,6 +1283,9 @@ describe('POST /api/sales', () => {
       available: 1,
     });
     expect(tableCounts()).toEqual(SEED_COUNTS);
+    expect(
+      db.prepare('SELECT * FROM fifo_allocations ORDER BY id ASC').all(),
+    ).toEqual(allocationsBefore);
 
     const dashboardAfter = await json<DashboardResponse>(
       await dashboardRoute.GET(get('/api/dashboard')),
@@ -1238,6 +1386,53 @@ describe('write route validation and not-found errors', () => {
     quantity: 1,
     unit_price_kop: 120000,
   };
+
+  it.each([
+    { name: 'receipts', handler: receiptsRoute.POST, base: receiptBase },
+    { name: 'sales', handler: salesRoute.POST, base: saleBase },
+  ])(
+    'POST /api/$name rejects extra and repeated query keys before writing',
+    async ({ handler, base }) => {
+      for (const query of ['?extra=1', '?extra=1&extra=2']) {
+        const res = await handler(post(`/api/${base === receiptBase ? 'receipts' : 'sales'}${query}`, base));
+        expect(res.status).toBe(400);
+        const body = await json<ApiErrorBody>(res);
+        expect(body.error.code).toBe('VALIDATION_ERROR');
+        expect(body.error.message).toBe('Некорректные параметры запроса');
+        const details = body.error.details as Array<{ path: string; message: string }>;
+        expect(details.length).toBeGreaterThan(0);
+        expect(details.every((detail) => /[А-Яа-яЁё]/.test(detail.message))).toBe(true);
+        expect(details).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining(
+              query.includes('extra=2')
+                ? { path: 'extra', message: 'Параметр не должен повторяться' }
+                : { message: 'Лишние поля запрещены' },
+            ),
+          ]),
+        );
+      }
+      expect(tableCounts()).toEqual(SEED_COUNTS);
+    },
+  );
+
+  it('POST /api/receipts reports every missing required field with Russian messages', async () => {
+    const res = await receiptsRoute.POST(post('/api/receipts', {}));
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    const details = body.error.details as Array<{ path: string; message: string }>;
+    expect(details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'occurred_at' }),
+        expect.objectContaining({ path: 'product_id' }),
+        expect.objectContaining({ path: 'quantity' }),
+        expect.objectContaining({ path: 'unit_cost_kop' }),
+      ]),
+    );
+    expect(details.every((detail) => /[А-Яа-яЁё]/.test(detail.message))).toBe(true);
+    expect(tableCounts()).toEqual(SEED_COUNTS);
+  });
 
   it('POST /api/receipts rejects unknown product with 422 PRODUCT_NOT_FOUND and no writes', async () => {
     const res = await receiptsRoute.POST(
@@ -1395,6 +1590,18 @@ describe('POST /api/reset', () => {
     );
     expect(created.status).toBe(201);
     expect(tableCounts().receipts).toBe(4);
+
+    const createdSale = await salesRoute.POST(
+      post('/api/sales', {
+        marketplace: 'wb',
+        occurred_at: '2025-12-09',
+        product_id: 2,
+        quantity: 1,
+        unit_price_kop: 120000,
+      }),
+    );
+    expect(createdSale.status).toBe(201);
+    expect(tableCounts().sales).toBe(4);
 
     const resetRoute = await import('@/app/api/reset/route');
     const res = await resetRoute.POST(

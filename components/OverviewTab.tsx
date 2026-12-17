@@ -119,6 +119,8 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
+  const hasRevenue = totalRevenue > 0;
+
   return (
     <div
       style={{
@@ -129,49 +131,63 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
         minHeight: 220,
       }}
     >
-      <svg
-        role="img"
-        aria-label="Доля выручки по маркетплейсам"
-        viewBox="0 0 160 160"
-        style={{ width: 160, height: 160, flex: '0 0 auto' }}
-      >
-        <g transform="rotate(-90 80 80)">
-          <circle cx={80} cy={80} r={radius} fill="none" stroke="#f0f0f0" strokeWidth={strokeWidth} />
-          {marketplaces.map((item, index) => {
-            const fraction = totalRevenue > 0 ? item.revenue_kop / totalRevenue : 0;
-            const length = fraction * circumference;
-            const dashOffset = -offset;
-            offset += length;
-            return (
-              <circle
-                key={item.marketplace}
-                cx={80}
-                cy={80}
-                r={radius}
-                fill="none"
-                stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
-                strokeWidth={strokeWidth}
-                strokeDasharray={`${length} ${circumference - length}`}
-                strokeDashoffset={dashOffset}
-              >
-                <title>{`${item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries'}: ${formatRub(item.revenue_kop)}`}</title>
-              </circle>
-            );
-          })}
-        </g>
-        <text x={80} y={76} textAnchor="middle" fontSize={11} fill="#8c8c8c">
-          Выручка
-        </text>
-        <text x={80} y={94} textAnchor="middle" fontSize={12} fill="#1f1f1f">
-          {formatRub(totalRevenue)}
-        </text>
-      </svg>
+      {hasRevenue ? (
+        <svg
+          role="img"
+          aria-label="Доля выручки по маркетплейсам"
+          viewBox="0 0 160 160"
+          style={{ width: 160, height: 160, flex: '0 0 auto' }}
+        >
+          <g transform="rotate(-90 80 80)">
+            <circle cx={80} cy={80} r={radius} fill="none" stroke="#f0f0f0" strokeWidth={strokeWidth} />
+            {marketplaces.map((item, index) => {
+              const fraction = item.revenue_kop / totalRevenue;
+              const length = fraction * circumference;
+              const dashOffset = -offset;
+              offset += length;
+              return (
+                <circle
+                  key={item.marketplace}
+                  cx={80}
+                  cy={80}
+                  r={radius}
+                  fill="none"
+                  stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={`${length} ${circumference - length}`}
+                  strokeDashoffset={dashOffset}
+                >
+                  <title>{`${item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries'}: ${formatRub(item.revenue_kop)}`}</title>
+                </circle>
+              );
+            })}
+          </g>
+          <text x={80} y={76} textAnchor="middle" fontSize={11} fill="#8c8c8c">
+            Выручка
+          </text>
+          <text x={80} y={94} textAnchor="middle" fontSize={12} fill="#1f1f1f">
+            {formatRub(totalRevenue)}
+          </text>
+        </svg>
+      ) : (
+        <div
+          role="status"
+          style={{
+            flex: '0 0 auto',
+            maxWidth: 200,
+            fontSize: 13,
+            color: '#8c8c8c',
+          }}
+        >
+          Доля выручки недоступна: выручка за период равна 0
+        </div>
+      )}
       <div style={{ flex: '1 1 200px', minWidth: 180 }}>
         <div style={{ fontSize: 12, color: '#595959', marginBottom: 4 }}>
           Доля выручки
         </div>
         {marketplaces.map((item, index) => {
-          const share = totalRevenue > 0 ? (item.revenue_kop / totalRevenue) * 100 : 0;
+          const share = hasRevenue ? (item.revenue_kop / totalRevenue) * 100 : null;
           const label = item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries';
           const color = SERIES_COLORS[index % SERIES_COLORS.length];
           return (
@@ -199,7 +215,11 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
                 <span>{label}</span>
               </span>
               <span style={{ textAlign: 'right' }}>
-                <div>{`${formatRub(item.revenue_kop)} · ${share.toFixed(1).replace('.', ',')}%`}</div>
+                <div>
+                  {share === null
+                    ? formatRub(item.revenue_kop)
+                    : `${formatRub(item.revenue_kop)} · ${share.toFixed(1).replace('.', ',')}%`}
+                </div>
                 <div style={{ fontSize: 12, color: item.profit_kop >= 0 ? '#3f8600' : '#cf1322' }}>
                   {`Прибыль: ${formatRub(item.profit_kop)}`}
                 </div>
@@ -326,9 +346,7 @@ function Legend() {
 }
 
 export function OverviewTab({ products, marketplaces }: OverviewTabProps) {
-  const totalRevenue = marketplaces.reduce((sum, item) => sum + item.revenue_kop, 0);
-
-  if (totalRevenue <= 0) {
+  if (marketplaces.length === 0) {
     return (
       <Card>
         <Empty description="Нет данных за выбранный период" />

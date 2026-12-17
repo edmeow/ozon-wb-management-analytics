@@ -13,6 +13,7 @@ import type {
 
 interface SaleDetailsDrawerProps {
   saleId: number | null;
+  stale?: boolean;
   onClose: () => void;
 }
 
@@ -62,13 +63,18 @@ const allocationColumns: ColumnsType<SaleDetailsAllocation> = [
   },
 ];
 
-export function SaleDetailsDrawer({ saleId, onClose }: SaleDetailsDrawerProps) {
+export function SaleDetailsDrawer({
+  saleId,
+  stale = false,
+  onClose,
+}: SaleDetailsDrawerProps) {
   const [data, setData] = useState<SaleDetailsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<DrawerError | null>(null);
+  const activeSaleId = stale ? null : saleId;
 
   useEffect(() => {
-    if (saleId === null) {
+    if (activeSaleId === null) {
       setData(null);
       setError(null);
       setLoading(false);
@@ -80,7 +86,7 @@ export function SaleDetailsDrawer({ saleId, onClose }: SaleDetailsDrawerProps) {
     setError(null);
     setLoading(true);
 
-    apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`)
+    apiFetch<SaleDetailsResponse>(`/api/sales/${activeSaleId}/details`)
       .then((response) => {
         if (cancelled) return;
         setData(response);
@@ -104,7 +110,7 @@ export function SaleDetailsDrawer({ saleId, onClose }: SaleDetailsDrawerProps) {
     return () => {
       cancelled = true;
     };
-  }, [saleId]);
+  }, [activeSaleId]);
 
   const renderBody = () => {
     if (loading) {
@@ -244,7 +250,7 @@ export function SaleDetailsDrawer({ saleId, onClose }: SaleDetailsDrawerProps) {
     <Drawer
       title="Детализация продажи"
       size={640}
-      open={saleId !== null}
+      open={activeSaleId !== null}
       onClose={onClose}
       destroyOnHidden
     >

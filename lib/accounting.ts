@@ -10,6 +10,7 @@ import {
 import type { CreateReceiptInput, CreateSaleInput } from './validation';
 import type {
   DashboardResponse,
+  InitialDashboardData,
   Marketplace,
   MarketplacesResponse,
   Period,
@@ -426,6 +427,28 @@ export function getDashboard(
       value_kop: stock.totals.value_kop,
     },
   };
+}
+
+export function getDashboardSnapshot(
+  db: Database.Database,
+  from?: string | null,
+  to?: string | null,
+  stockDate?: string | null,
+): InitialDashboardData {
+  const run = db.transaction((): InitialDashboardData => {
+    const dashboard = getDashboard(db, from ?? undefined, to ?? undefined);
+    const periodFrom = dashboard.period.from ?? undefined;
+    const periodTo = dashboard.period.to ?? undefined;
+    return {
+      dashboard,
+      products: getProductsReport(db, periodFrom, periodTo),
+      marketplaces: getMarketplacesReport(db, periodFrom, periodTo),
+      receipts: getReceipts(db, periodFrom, periodTo),
+      sales: getSales(db, periodFrom, periodTo),
+      stock: getStock(db, stockDate ?? periodTo),
+    };
+  });
+  return run();
 }
 
 interface ProductMetricsRow {

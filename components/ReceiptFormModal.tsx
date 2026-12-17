@@ -6,6 +6,11 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
 import { apiFetch } from '@/lib/client-api';
+import {
+  moneyValidator,
+  parseFormNumber,
+  quantityValidator,
+} from '@/lib/form-validation';
 import type { ProductReportItem } from '@/lib/types';
 
 interface ReceiptFormModalProps {
@@ -72,8 +77,8 @@ export function ReceiptFormModal({
           ...(supplier ? { supplier } : {}),
           occurred_at: values.occurred_at.format('YYYY-MM-DD'),
           product_id: values.product_id,
-          quantity: values.quantity,
-          unit_cost_kop: Math.round(values.unit_cost_rub * 100),
+          quantity: Number(parseFormNumber(values.quantity)),
+          unit_cost_kop: Math.round(Number(parseFormNumber(values.unit_cost_rub)) * 100),
         }),
       });
       message.success('Поступление добавлено, показатели пересчитаны');
@@ -147,33 +152,20 @@ export function ReceiptFormModal({
           name="quantity"
           rules={[
             { required: true, message: 'Укажите количество' },
-            {
-              type: 'number',
-              min: 1,
-              max: 1_000_000,
-              message: 'Количество должно быть целым числом от 1 до 1 000 000',
-            },
+            { validator: quantityValidator },
           ]}
         >
-          <InputNumber
-            min={1}
-            max={1_000_000}
-            precision={0}
-            step={1}
-            style={{ width: '100%' }}
-          />
+          <InputNumber decimalSeparator="," step={1} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Цена закупки за единицу, ₽"
           name="unit_cost_rub"
           rules={[
             { required: true, message: 'Введите цену закупки за единицу' },
-            { type: 'number', min: 0, message: 'Цена не может быть отрицательной' },
+            { validator: moneyValidator(true) },
           ]}
         >
           <InputNumber
-            min={0}
-            max={10_000_000}
             step={0.01}
             precision={2}
             decimalSeparator=","

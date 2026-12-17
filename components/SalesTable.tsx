@@ -16,6 +16,7 @@ import type {
 interface SalesTableProps {
   items: SaleItem[];
   loading?: boolean;
+  stale?: boolean;
   onOpenDetails: (saleId: number) => void;
 }
 
@@ -62,15 +63,16 @@ const allocationColumns: ColumnsType<SaleDetailsAllocation> = [
   },
 ];
 
-interface DetailsEntry {
-  loading: boolean;
-  data?: SaleDetailsResponse;
-  error?: string;
-}
-
-export function SalesTable({ items, loading = false, onOpenDetails }: SalesTableProps) {
+export function SalesTable({
+  items,
+  loading = false,
+  stale = false,
+  onOpenDetails,
+}: SalesTableProps) {
   const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
-  const [detailsCache, setDetailsCache] = useState<Record<number, DetailsEntry>>({});
+  const [detailsCache, setDetailsCache] = useState<Record<number, SaleDetailsResponse>>({});
+  const [detailsLoading, setDetailsLoading] = useState<Record<number, boolean>>({});
+  const [detailsErrors, setDetailsErrors] = useState<Record<number, string>>({});
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
   const requestTokensRef = useRef<Record<number, number>>({});
@@ -81,36 +83,44 @@ export function SalesTable({ items, loading = false, onOpenDetails }: SalesTable
     requestTokensRef.current = {};
     setExpandedRowKeys([]);
     setDetailsCache({});
-  }, [items]);
+    setDetailsLoading({});
+    setDetailsErrors({});
+  }, [items, stale]);
 
   const loadDetails = async (saleId: number) => {
+    if (stale) return;
     const generation = generationRef.current;
     const requestId = ++requestSeqRef.current;
     requestTokensRef.current[saleId] = requestId;
     const isCurrent = () =>
-      generationRef.current === generation && requestTokensRef.current[saleId] === requestId;
+      !stale &&
+      generationRef.current === generation &&
+      requestTokensRef.current[saleId] === requestId;
 
-    setDetailsCache((prev) => ({
-      ...prev,
-      [saleId]: { ...prev[saleId], loading: true, error: undefined },
-    }));
+    setDetailsLoading((prev) => ({ ...prev, [saleId]: true }));
+    setDetailsErrors((prev) => {
+      if (!(saleId in prev)) return prev;
+      const next = { ...prev };
+      delete next[saleId];
+      return next;
+    });
     try {
       const data = await apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
       if (!isCurrent()) return;
-      setDetailsCache((prev) => ({ ...prev, [saleId]: { loading: false, data } }));
+      setDetailsCache((prev) => ({ ...prev, [saleId]: data }));
+      setDetailsLoading((prev) => ({ ...prev, [saleId]: false }));
     } catch (err) {
       if (!isCurrent()) return;
-      setDetailsCache((prev) => ({
+      setDetailsErrors((prev) => ({
         ...prev,
-        [saleId]: {
-          loading: false,
-          error: err instanceof Error ? err.message : 'Не удалось выполнить запрос',
-        },
+        [saleId]: err instanceof Error ? err.message : 'Не удалось выполнить запрос',
       }));
+      setDetailsLoading((prev) => ({ ...prev, [saleId]: false }));
     }
   };
 
   const handleExpand = (expanded: boolean, record: SaleItem) => {
+    if (stale) return;
     setExpandedRowKeys((prev) =>
       expanded ? [...prev, record.id] : prev.filter((key) => key !== record.id),
     );
@@ -120,27 +130,29 @@ export function SalesTable({ items, loading = false, onOpenDetails }: SalesTable
   };
 
   const renderExpanded = (record: SaleItem) => {
+    if (stale) return null;
     const entry = detailsCache[record.id];
-    if (!entry || entry.loading) {
+    const isLoading = detailsLoading[record.id] === true;
+    const error = detailsErrors[record.id];
+    if (error) {
+      return (
+        <Alert
+          type="error"
+          showIcon
+          title="Не удалось загрузить детали продажи"
+          description={error}
+        />
+      );
+    }
+    if (isLoading || !entry) {
       return (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
           <Spin />
         </div>
       );
     }
-    if (entry.error) {
-      return (
-        <Alert
-          type="error"
-          showIcon
-          title="Не удалось загрузить детали продажи"
-          description={entry.error}
-        />
-      );
-    }
-    if (!entry.data) return null;
 
-    const { data } = entry;
+    const data = entry;
     return (
       <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
         <Table<SaleDetailsAllocation>
@@ -277,7 +289,11 @@ export function SalesTable({ items, loading = false, onOpenDetails }: SalesTable
       key: 'actions',
       fixed: 'right',
       render: (_, record) => (
-        <Button size="small" onClick={() => onOpenDetails(record.id)}>
+        <Button
+          size="small"
+          onClick={() => onOpenDetails(record.id)}
+          disabled={stale}
+        >
           Детали
         </Button>
       ),
@@ -297,6 +313,7 @@ export function SalesTable({ items, loading = false, onOpenDetails }: SalesTable
         expandedRowKeys,
         onExpand: handleExpand,
         expandedRowRender: renderExpanded,
+        rowExpandable: () => !stale,
       }}
     />
   );

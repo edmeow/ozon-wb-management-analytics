@@ -165,12 +165,17 @@ export function createDb(dbPath: string): Database.Database {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
   const db = new Database(dbPath);
-  db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
-  if (dbPath !== ':memory:') {
-    db.pragma('journal_mode = WAL');
+  try {
+    db.pragma('foreign_keys = ON');
+    db.pragma('busy_timeout = 5000');
+    if (dbPath !== ':memory:') {
+      db.pragma('journal_mode = WAL');
+    }
+    initDb(db);
+  } catch (error) {
+    db.close();
+    throw error;
   }
-  initDb(db);
   return db;
 }
 
@@ -189,7 +194,7 @@ export function resetDb(db: Database.Database): { seeded: SeedCounts; period: Pe
     insertSeed(db);
     return { seeded: getCounts(db), period: getPeriod(db) };
   });
-  return run();
+  return run.immediate();
 }
 
 export function getDb(): Database.Database {

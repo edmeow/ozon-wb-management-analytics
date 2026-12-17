@@ -17,7 +17,13 @@ export function formatPercent(pct: number | null): string {
   return `${numberFormatter.format(pct).replace(SPACE_RE, ' ')}%`;
 }
 
+const ISO_DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/;
+
 export function formatDate(iso: string | null): string {
   if (iso === null) return '—';
+  const match = ISO_DATE_PREFIX_RE.exec(iso);
+  if (match) {
+    return `${match[3]}.${match[2]}.${match[1]}`;
+  }
   return dayjs(iso).format('DD.MM.YYYY');
 }

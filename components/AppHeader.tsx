@@ -27,6 +27,7 @@ interface AppHeaderProps {
   period: Period;
   loading: boolean;
   resetting: boolean;
+  stale?: boolean;
   onPeriodChange: (from: string, to: string) => void;
   onAddReceipt: () => void;
   onAddSale: () => void;
@@ -37,6 +38,7 @@ export function AppHeader({
   period,
   loading,
   resetting,
+  stale = false,
   onPeriodChange,
   onAddReceipt,
   onAddSale,
@@ -45,6 +47,7 @@ export function AppHeader({
   const value: [Dayjs, Dayjs] | null =
     period.from && period.to ? [dayjs(period.from), dayjs(period.to)] : null;
   const busy = loading || resetting;
+  const mutateDisabled = busy || stale;
 
   const handleChange = (dates: [Dayjs | null, Dayjs | null] | null) => {
     if (!dates) return;
@@ -68,10 +71,10 @@ export function AppHeader({
           allowClear={false}
           onChange={handleChange}
         />
-        <Button type="primary" onClick={onAddReceipt} disabled={busy}>
+        <Button type="primary" onClick={onAddReceipt} disabled={mutateDisabled}>
           Добавить поступление
         </Button>
-        <Button type="primary" onClick={onAddSale} disabled={busy}>
+        <Button type="primary" onClick={onAddSale} disabled={mutateDisabled}>
           Добавить продажу
         </Button>
         <Popconfirm

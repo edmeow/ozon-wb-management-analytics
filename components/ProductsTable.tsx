@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Drawer, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { calcMarginPct } from '@/lib/accounting';
@@ -11,6 +11,7 @@ interface ProductsTableProps {
   items: ProductReportItem[];
   sales: SaleItem[];
   loading?: boolean;
+  stale?: boolean;
   onOpenSale: (saleId: number) => void;
 }
 
@@ -26,6 +27,7 @@ const marginComparator = (a: ProductReportItem, b: ProductReportItem) =>
 
 const productSalesColumns = (
   onOpenSale: (saleId: number) => void,
+  stale: boolean,
 ): ColumnsType<SaleItem> => [
   {
     title: 'Дата',
@@ -88,7 +90,11 @@ const productSalesColumns = (
     title: 'Действия',
     key: 'actions',
     render: (_, sale) => (
-      <Button size="small" onClick={() => onOpenSale(sale.id)}>
+      <Button
+        size="small"
+        onClick={() => onOpenSale(sale.id)}
+        disabled={stale}
+      >
         Детали
       </Button>
     ),
@@ -99,9 +105,14 @@ export function ProductsTable({
   items,
   sales,
   loading = false,
+  stale = false,
   onOpenSale,
 }: ProductsTableProps) {
   const [selectedProduct, setSelectedProduct] = useState<ProductReportItem | null>(null);
+
+  useEffect(() => {
+    if (stale) setSelectedProduct(null);
+  }, [stale]);
 
   const columns: ColumnsType<ProductReportItem> = [
     {
@@ -109,7 +120,18 @@ export function ProductsTable({
       key: 'product',
       render: (_, item) => (
         <div>
-          <Typography.Text strong>{item.name}</Typography.Text>
+          <Button
+            type="link"
+            aria-label={`Открыть продажи товара «${item.name}»`}
+            disabled={stale}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (!stale) setSelectedProduct(item);
+            }}
+            style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }}
+          >
+            <Typography.Text strong>{item.name}</Typography.Text>
+          </Button>
           <div style={{ fontSize: 12, color: '#8c8c8c' }}>{item.internal_sku}</div>
         </div>
       ),
@@ -231,8 +253,10 @@ export function ProductsTable({
         locale={{ emptyText: EMPTY_TEXT }}
         scroll={{ x: 1100 }}
         onRow={(record) => ({
-          onClick: () => setSelectedProduct(record),
-          style: { cursor: 'pointer' },
+          onClick: () => {
+            if (!stale) setSelectedProduct(record);
+          },
+          style: { cursor: stale ? 'default' : 'pointer' },
         })}
         summary={() => (
           <Table.Summary fixed>
@@ -253,14 +277,14 @@ export function ProductsTable({
       <Drawer
         title={selectedProduct ? `Продажи товара «${selectedProduct.name}»` : 'Продажи товара'}
         size={720}
-        open={selectedProduct !== null}
+        open={stale ? false : selectedProduct !== null}
         onClose={() => setSelectedProduct(null)}
         destroyOnHidden
       >
         <Table<SaleItem>
           rowKey="id"
           size="small"
-          columns={productSalesColumns(onOpenSale)}
+          columns={productSalesColumns(onOpenSale, stale)}
           dataSource={productSales}
           pagination={false}
           locale={{ emptyText: EMPTY_TEXT }}

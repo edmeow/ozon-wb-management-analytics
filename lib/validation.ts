@@ -104,6 +104,38 @@ export const dateQuerySchema = z
   )
   .strict();
 
+export const snapshotQuerySchema = z
+  .object(
+    {
+      from: isoDateSchema.optional(),
+      to: isoDateSchema.optional(),
+      date: isoDateSchema.optional(),
+    },
+    { error: strictObjectMessage },
+  )
+  .strict()
+  .superRefine((value, ctx) => {
+    const hasFrom = value.from !== undefined;
+    const hasTo = value.to !== undefined;
+    if (hasFrom !== hasTo) {
+      ctx.addIssue({
+        code: 'custom',
+        path: hasFrom ? ['to'] : ['from'],
+        message: 'Параметры from и to должны передаваться вместе',
+      });
+    } else if (hasFrom && hasTo && value.from! > value.to!) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'Дата from не может быть позже даты to',
+      });
+    }
+  });
+
+export const emptyQuerySchema = z
+  .object({}, { error: strictObjectMessage })
+  .strict();
+
 export const saleIdParamSchema = z
   .string({ error: 'Идентификатор продажи должен быть положительным целым числом' })
   .regex(/^[1-9]\d*$/, 'Идентификатор продажи должен быть положительным целым числом')

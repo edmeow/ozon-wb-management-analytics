@@ -6,7 +6,11 @@ import {
   parseJsonBody,
   queryToObject,
 } from '@/lib/http';
-import { createReceiptSchema, periodQuerySchema } from '@/lib/validation';
+import {
+  createReceiptSchema,
+  emptyQuerySchema,
+  periodQuerySchema,
+} from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -24,6 +28,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    emptyQuerySchema.parse(queryToObject(new URL(request.url).searchParams));
     const input = await parseJsonBody(request, createReceiptSchema);
     return jsonResponse(createReceipt(getDb(), input), 201);
   } catch (error) {

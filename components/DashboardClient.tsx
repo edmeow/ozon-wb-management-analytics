@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, Button, DatePicker, Layout, Space, Spin, Tabs } from 'antd';
+import { Alert, App, Button, DatePicker, Layout, Space, Spin, Tabs, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -17,24 +17,12 @@ import { SaleFormModal } from '@/components/SaleFormModal';
 import { SalesTable } from '@/components/SalesTable';
 import { StockTable } from '@/components/StockTable';
 import { apiFetch } from '@/lib/client-api';
+import { formatDate } from '@/lib/format';
 import type {
-  DashboardResponse,
-  MarketplacesResponse,
+  InitialDashboardData,
   Period,
-  ProductsResponse,
-  ReceiptsResponse,
-  SalesResponse,
   StockResponse,
 } from '@/lib/types';
-
-export interface InitialDashboardData {
-  dashboard: DashboardResponse;
-  products: ProductsResponse;
-  marketplaces: MarketplacesResponse;
-  receipts: ReceiptsResponse;
-  sales: SalesResponse;
-  stock: StockResponse;
-}
 
 interface DashboardClientProps {
   initialData: InitialDashboardData;
@@ -48,16 +36,23 @@ interface LastRequest {
   stockDate: string | null;
 }
 
-function buildQuery(from?: string | null, to?: string | null): string {
-  if (!from || !to) return '';
-  const params = new URLSearchParams();
-  params.set('from', from);
-  params.set('to', to);
-  return `?${params.toString()}`;
-}
-
 function buildStockQuery(date: string | null): string {
   return date ? `?date=${encodeURIComponent(date)}` : '';
+}
+
+function buildSnapshotQuery(
+  from?: string | null,
+  to?: string | null,
+  date?: string | null,
+): string {
+  const params = new URLSearchParams();
+  if (from && to) {
+    params.set('from', from);
+    params.set('to', to);
+  }
+  if (date) params.set('date', date);
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
 
 interface ResetResponse {
@@ -69,12 +64,12 @@ interface ResetResponse {
 export function DashboardClient({ initialData }: DashboardClientProps) {
   const { message } = App.useApp();
   const initialStockDate = initialData.stock.date ?? initialData.dashboard.period.to;
-  const [dashboard, setDashboard] = useState<DashboardResponse>(initialData.dashboard);
-  const [products, setProducts] = useState<ProductsResponse>(initialData.products);
-  const [marketplaces, setMarketplaces] = useState<MarketplacesResponse>(initialData.marketplaces);
-  const [receipts, setReceipts] = useState<ReceiptsResponse>(initialData.receipts);
-  const [sales, setSales] = useState<SalesResponse>(initialData.sales);
-  const [stock, setStock] = useState<StockResponse>(initialData.stock);
+  const [dashboard, setDashboard] = useState(initialData.dashboard);
+  const [products, setProducts] = useState(initialData.products);
+  const [marketplaces, setMarketplaces] = useState(initialData.marketplaces);
+  const [receipts, setReceipts] = useState(initialData.receipts);
+  const [sales, setSales] = useState(initialData.sales);
+  const [stock, setStock] = useState(initialData.stock);
   const [stockDate, setStockDate] = useState<string | null>(initialStockDate);
   const [stockDateInput, setStockDateInput] = useState<Dayjs | null>(() =>
     initialStockDate ? dayjs(initialStockDate) : null,
@@ -89,6 +84,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [resetting, setResetting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viewStale, setViewStale] = useState(false);
   const lastRequest = useRef<LastRequest>({
     from: initialData.dashboard.period.from,
     to: initialData.dashboard.period.to,
@@ -121,37 +117,26 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     const isCurrent = () => refreshSeqRef.current === refreshSeq;
 
     try {
-      const query = buildQuery(from, to);
-      const stockQuery = buildStockQuery(nextStockDate);
-      const [
-        nextDashboard,
-        nextProducts,
-        nextMarketplaces,
-        nextReceipts,
-        nextSales,
-        nextStock,
-      ] = await Promise.all([
-        apiFetch<DashboardResponse>(`/api/dashboard${query}`),
-        apiFetch<ProductsResponse>(`/api/products${query}`),
-        apiFetch<MarketplacesResponse>(`/api/marketplaces${query}`),
-        apiFetch<ReceiptsResponse>(`/api/receipts${query}`),
-        apiFetch<SalesResponse>(`/api/sales${query}`),
-        apiFetch<StockResponse>(`/api/stock${stockQuery}`),
-      ]);
+      const snapshot = await apiFetch<InitialDashboardData>(
+        `/api/snapshot${buildSnapshotQuery(from, to, nextStockDate)}`,
+      );
       if (!isCurrent()) return;
-      const appliedStockDate = nextStock.date ?? nextStockDate;
-      periodRef.current = nextDashboard.period;
+      const appliedStockDate = snapshot.stock.date ?? nextStockDate;
+      periodRef.current = snapshot.dashboard.period;
       stockDateRef.current = appliedStockDate;
-      setDashboard(nextDashboard);
-      setProducts(nextProducts);
-      setMarketplaces(nextMarketplaces);
-      setReceipts(nextReceipts);
-      setSales(nextSales);
-      setStock(nextStock);
-      setPeriod(nextDashboard.period);
+      setDashboard(snapshot.dashboard);
+      setProducts(snapshot.products);
+      setMarketplaces(snapshot.marketplaces);
+      setReceipts(snapshot.receipts);
+      setSales(snapshot.sales);
+      setStock(snapshot.stock);
+      setPeriod(snapshot.dashboard.period);
       setStockDate(appliedStockDate);
       // Reset the picker explicitly even when the applied date is unchanged.
       setStockDateInput(appliedStockDate ? dayjs(appliedStockDate) : null);
+      setViewStale(false);
+      setError(null);
+      setStockError(null);
     } catch (err) {
       if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
@@ -175,11 +160,15 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const defaultDate = period.to ?? dayjs().format('YYYY-MM-DD');
 
   const handleReceiptSuccess = () => {
+    setViewStale(true);
+    setSaleDetailsId(null);
     setReceiptOpen(false);
     void refreshAll(periodRef.current.from, periodRef.current.to, stockDateRef.current);
   };
 
   const handleSaleSuccess = () => {
+    setViewStale(true);
+    setSaleDetailsId(null);
     setSaleOpen(false);
     void refreshAll(periodRef.current.from, periodRef.current.to, stockDateRef.current);
   };
@@ -195,6 +184,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     try {
       const response = await apiFetch<ResetResponse>('/api/reset', { method: 'POST' });
       message.success('Демо-данные восстановлены');
+      setViewStale(true);
       setReceiptOpen(false);
       setSaleOpen(false);
       setSaleDetailsId(null);
@@ -207,7 +197,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   };
 
   const handleApplyStockDate = async () => {
-    if (!stockDateInput) return;
+    if (!stockDateInput || viewStale) return;
     const date = stockDateInput.format('YYYY-MM-DD');
     const refreshSeq = refreshSeqRef.current;
     const stockSeq = ++stockSeqRef.current;
@@ -237,6 +227,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         period={period}
         loading={loading}
         resetting={resetting}
+        stale={viewStale}
         onPeriodChange={handlePeriodChange}
         onAddReceipt={() => setReceiptOpen(true)}
         onAddSale={() => setSaleOpen(true)}
@@ -263,131 +254,157 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
               style={{ marginBottom: 16 }}
             />
           )}
+          {viewStale && (
+            <Alert
+              type="warning"
+              showIcon
+              title="Данные могли измениться. Обновите показатели, чтобы продолжить."
+              action={
+                <Button
+                  size="small"
+                  onClick={handleRetry}
+                  loading={loading}
+                  disabled={resetting}
+                >
+                  Повторить
+                </Button>
+              }
+              style={{ marginBottom: 16 }}
+            />
+          )}
           <KpiCards dashboard={dashboard} />
           <div style={{ marginTop: 16 }}>
-            <Spin spinning={loading}>
-              <Tabs
-                activeKey={activeTab}
-                onChange={(key) => setActiveTab(key as TabKey)}
-                items={[
-                  {
-                    key: 'overview',
-                    label: 'Обзор',
-                    children: (
+            <Tabs
+              activeKey={activeTab}
+              onChange={(key) => setActiveTab(key as TabKey)}
+              items={[
+                {
+                  key: 'overview',
+                  label: 'Обзор',
+                  children: (
+                    <Spin spinning={loading}>
                       <OverviewTab
                         products={products.items}
                         marketplaces={marketplaces.items}
                       />
-                    ),
-                  },
-                  {
-                    key: 'products',
-                    label: 'Товары',
-                    children: (
-                      <ProductsTable
-                        items={products.items}
-                        sales={sales.items}
-                        loading={loading}
-                        onOpenSale={setSaleDetailsId}
+                    </Spin>
+                  ),
+                },
+                {
+                  key: 'products',
+                  label: 'Товары',
+                  children: (
+                    <ProductsTable
+                      items={products.items}
+                      sales={sales.items}
+                      loading={loading}
+                      stale={viewStale}
+                      onOpenSale={setSaleDetailsId}
+                    />
+                  ),
+                },
+                {
+                  key: 'marketplaces',
+                  label: 'Маркетплейсы',
+                  children: (
+                    <MarketplacesTable items={marketplaces.items} loading={loading} />
+                  ),
+                },
+                {
+                  key: 'operations',
+                  label: 'Операции',
+                  children: (
+                    <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
+                      <Space wrap>
+                        <Button
+                          type="primary"
+                          onClick={() => setSaleOpen(true)}
+                          disabled={loading || resetting || viewStale}
+                        >
+                          Добавить продажу
+                        </Button>
+                        <Button
+                          type="primary"
+                          onClick={() => setReceiptOpen(true)}
+                          disabled={loading || resetting || viewStale}
+                        >
+                          Добавить поступление
+                        </Button>
+                      </Space>
+                      <Tabs
+                        items={[
+                          {
+                            key: 'sales',
+                            label: 'Продажи',
+                            children: (
+                              <SalesTable
+                                items={sales.items}
+                                loading={loading}
+                                stale={viewStale}
+                                onOpenDetails={setSaleDetailsId}
+                              />
+                            ),
+                          },
+                          {
+                            key: 'receipts',
+                            label: 'Поступления',
+                            children: (
+                              <ReceiptsTable items={receipts.items} loading={loading} />
+                            ),
+                          },
+                        ]}
                       />
-                    ),
-                  },
-                  {
-                    key: 'marketplaces',
-                    label: 'Маркетплейсы',
-                    children: (
-                      <MarketplacesTable items={marketplaces.items} loading={loading} />
-                    ),
-                  },
-                  {
-                    key: 'operations',
-                    label: 'Операции',
-                    children: (
-                      <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
-                        <Space wrap>
-                          <Button
-                            type="primary"
-                            onClick={() => setSaleOpen(true)}
-                            disabled={loading || resetting}
-                          >
-                            Добавить продажу
-                          </Button>
-                          <Button
-                            type="primary"
-                            onClick={() => setReceiptOpen(true)}
-                            disabled={loading || resetting}
-                          >
-                            Добавить поступление
-                          </Button>
-                        </Space>
-                        <Tabs
-                          items={[
-                            {
-                              key: 'sales',
-                              label: 'Продажи',
-                              children: (
-                                <SalesTable
-                                  items={sales.items}
-                                  loading={loading}
-                                  onOpenDetails={setSaleDetailsId}
-                                />
-                              ),
-                            },
-                            {
-                              key: 'receipts',
-                              label: 'Поступления',
-                              children: (
-                                <ReceiptsTable items={receipts.items} loading={loading} />
-                              ),
-                            },
-                          ]}
+                    </Space>
+                  ),
+                },
+                {
+                  key: 'stock',
+                  label: 'Остатки',
+                  children: (
+                    <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
+                      <Typography.Text strong>
+                        {`Остатки на ${formatDate(stock.date)}`}
+                      </Typography.Text>
+                      <Space wrap>
+                        <DatePicker
+                          aria-label="Дата остатков"
+                          format="DD.MM.YYYY"
+                          value={stockDateInput}
+                          onChange={(value) => setStockDateInput(value)}
+                          allowClear={false}
+                          disabled={loading || stockLoading || resetting || viewStale}
                         />
+                        <Button
+                          type="primary"
+                          onClick={() => void handleApplyStockDate()}
+                          loading={stockLoading}
+                          disabled={
+                            !stockDateInput || loading || resetting || viewStale
+                          }
+                        >
+                          На дату
+                        </Button>
                       </Space>
-                    ),
-                  },
-                  {
-                    key: 'stock',
-                    label: 'Остатки',
-                    children: (
-                      <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
-                        <Space wrap>
-                          <DatePicker
-                            aria-label="Дата остатков"
-                            format="DD.MM.YYYY"
-                            value={stockDateInput}
-                            onChange={(value) => setStockDateInput(value)}
-                            allowClear={false}
-                            disabled={loading || stockLoading || resetting}
-                          />
-                          <Button
-                            type="primary"
-                            onClick={() => void handleApplyStockDate()}
-                            loading={stockLoading}
-                            disabled={!stockDateInput || loading || resetting}
-                          >
-                            На дату
-                          </Button>
-                        </Space>
-                        {stockError && (
-                          <Alert
-                            type="error"
-                            showIcon
-                            title="Не удалось загрузить остатки"
-                            description={stockError}
-                          />
-                        )}
-                        <StockTable data={stock} loading={loading || stockLoading} />
-                      </Space>
-                    ),
-                  },
-                ]}
-              />
-            </Spin>
+                      {stockError && (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title="Не удалось загрузить остатки"
+                          description={stockError}
+                        />
+                      )}
+                      <StockTable data={stock} loading={loading || stockLoading} />
+                    </Space>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </Layout.Content>
       <SaleDetailsDrawer
         saleId={saleDetailsId}
+        stale={viewStale}
         onClose={() => setSaleDetailsId(null)}
       />
       <ReceiptFormModal

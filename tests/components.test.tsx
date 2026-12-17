@@ -95,6 +95,7 @@ describe('format helpers', () => {
 
   it('formats ISO dates and null', () => {
     expect(formatDate('2025-12-01')).toBe('01.12.2025');
+    expect(formatDate('0099-12-05')).toBe('05.12.0099');
     expect(formatDate(null)).toBe('—');
   });
 });
@@ -327,25 +328,67 @@ describe('OverviewTab', () => {
     expect(within(chart).getByText('-200,00 ₽')).toBeInTheDocument();
   });
 
-  it('shows an empty state when there is no revenue', () => {
+  it('shows an empty state when there are no sales', () => {
     render(
       <OverviewTab
-        products={[]}
-        marketplaces={[
-          {
-            marketplace: 'ozon',
-            revenue_kop: 0,
-            cost_kop: 0,
-            expenses_kop: 0,
-            profit_kop: 0,
-            margin_pct: null,
-          },
-        ]}
+        products={products.map((item) => ({
+          ...item,
+          quantity_sold: 0,
+          revenue_kop: 0,
+          profit_kop: 0,
+        }))}
+        marketplaces={[]}
       />,
     );
 
     expect(screen.getByText('Нет данных за выбранный период')).toBeInTheDocument();
     expect(screen.queryByTestId('marketplace-profit-chart')).not.toBeInTheDocument();
+  });
+
+  it('keeps losses and profit bars visible for zero-revenue sales', () => {
+    const zeroRevenueProduct: ProductReportItem = {
+      ...products[0],
+      quantity_sold: 1,
+      revenue_kop: 0,
+      cost_kop: 60000,
+      expenses_kop: 0,
+      profit_kop: -60000,
+      margin_pct: null,
+    };
+    const zeroRevenueMarketplace: MarketplaceReportItem = {
+      marketplace: 'ozon',
+      revenue_kop: 0,
+      cost_kop: 60000,
+      expenses_kop: 0,
+      profit_kop: -60000,
+      margin_pct: null,
+    };
+
+    render(
+      <OverviewTab
+        products={[zeroRevenueProduct]}
+        marketplaces={[zeroRevenueMarketplace]}
+      />,
+    );
+
+    expect(screen.queryByText('Нет данных за выбранный период')).not.toBeInTheDocument();
+    expect(screen.getAllByText('-600,00 ₽').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText('Доля выручки недоступна: выручка за период равна 0'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('img', { name: 'Доля выручки по маркетплейсам' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/0,0%/)).not.toBeInTheDocument();
+
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const bars = within(chart).getAllByTestId('marketplace-profit-bar');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toHaveAttribute('fill', '#cf1322');
+    expect(Number(bars[0].getAttribute('width'))).toBeGreaterThan(0);
+    expect(bars[0].getAttribute('x')).not.toBe('NaN');
+    expect(within(chart).getByText('-600,00 ₽')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Выручка и прибыль по товарам' })).toBeInTheDocument();
   });
 });
 
@@ -572,6 +615,10 @@ describe('SalesTable', () => {
     expect(fetchSpy).toHaveBeenCalledWith('/api/sales/1/details', expect.anything());
     expect(screen.getByText('1 800,00 ₽')).toBeInTheDocument();
     expect(screen.getAllByText('550,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getByText('№1')).toBeInTheDocument();
+    expect(screen.getByText('№2')).toBeInTheDocument();
+    expect(screen.getByText('01.12.2025')).toBeInTheDocument();
+    expect(screen.getByText('03.12.2025')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Детали' })[0]);
     expect(onOpenDetails).toHaveBeenCalledWith(1);
@@ -595,6 +642,40 @@ describe('ProductsTable', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Детали' }));
     expect(onOpenSale).toHaveBeenCalledWith(1);
+  });
+
+  it('opens the product drawer from a keyboard-focusable product button', () => {
+    const onOpenSale = vi.fn();
+    render(
+      <ProductsTable items={products} sales={sales} onOpenSale={onOpenSale} />,
+    );
+
+    const productButton = screen.getByRole('button', {
+      name: 'Открыть продажи товара «Товар А»',
+    });
+    expect(productButton.tagName).toBe('BUTTON');
+    productButton.focus();
+    expect(productButton).toHaveFocus();
+    fireEvent.click(productButton);
+
+    expect(screen.getByText('Продажи товара «Товар А»')).toBeInTheDocument();
+    expect(screen.queryByText('Продажи товара «Товар Б»')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProductsTable stale state after open', () => {
+
+  it('ignores row clicks and disables the product button while stale', () => {
+    render(
+      <ProductsTable items={products} sales={sales} stale onOpenSale={() => {}} />,
+    );
+
+    const productButton = screen.getByRole('button', {
+      name: 'Открыть продажи товара «Товар А»',
+    });
+    expect(productButton).toBeDisabled();
+    fireEvent.click(screen.getByText('Товар А'));
+    expect(screen.queryByText('Продажи товара «Товар А»')).not.toBeInTheDocument();
   });
 });
 
@@ -646,6 +727,41 @@ const saleDetails = (
     total_kop: totalKop,
   },
   totals: { cost_kop: totalKop, profit_kop: 65000, margin_pct: 21.67 },
+});
+
+describe('SalesTable failure cache', () => {
+  it('retries a failed detail load on re-expand and retains successful cache', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Ошибка деталей' } }, 500),
+      )
+      .mockResolvedValueOnce(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+
+    const { container } = render(
+      <SalesTable items={[sales[0]]} onOpenDetails={() => {}} />,
+    );
+    const toggle = () =>
+      fireEvent.click(container.querySelector('.ant-table-row-expand-icon')!);
+
+    toggle();
+    expect(await screen.findByText('Ошибка деталей')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    toggle();
+    toggle();
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    toggle();
+    toggle();
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('SalesTable stale requests', () => {
@@ -735,21 +851,39 @@ const initialData = {
 
 const refreshedPeriod = { from: '2025-12-02', to: '2025-12-07' };
 
+function makeSnapshot(overrides: {
+  dashboard?: DashboardResponse;
+  products?: unknown;
+  marketplaces?: unknown;
+  receipts?: unknown;
+  sales?: unknown;
+  stock?: StockResponse;
+} = {}) {
+  const period = overrides.dashboard?.period ?? dashboard.period;
+  return {
+    dashboard: overrides.dashboard ?? dashboard,
+    products: overrides.products ?? { period, items: products },
+    marketplaces: overrides.marketplaces ?? { period, items: marketplaces },
+    receipts: overrides.receipts ?? { items: [] },
+    sales: overrides.sales ?? { items: sales },
+    stock: overrides.stock ?? stockData,
+  };
+}
+
 function mockDashboardFetch(stockHandler: () => Promise<Response>) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
     const url = String(input);
     if (url.startsWith('/api/stock')) return stockHandler();
-    if (url.startsWith('/api/dashboard')) {
-      return Promise.resolve(jsonResponse({ ...dashboard, period: refreshedPeriod }));
+    if (url.startsWith('/api/snapshot')) {
+      return Promise.resolve(
+        jsonResponse(
+          makeSnapshot({
+            dashboard: { ...dashboard, period: refreshedPeriod },
+            stock: stockData,
+          }),
+        ),
+      );
     }
-    if (url.startsWith('/api/products')) {
-      return Promise.resolve(jsonResponse({ period: refreshedPeriod, items: products }));
-    }
-    if (url.startsWith('/api/marketplaces')) {
-      return Promise.resolve(jsonResponse({ period: refreshedPeriod, items: marketplaces }));
-    }
-    if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
-    if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
     return Promise.resolve(
       jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
     );
@@ -798,7 +932,7 @@ describe('DashboardClient stock requests', () => {
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/dashboard?from=2025-12-02&to=2025-12-07',
+        '/api/snapshot?from=2025-12-02&to=2025-12-07&date=2025-12-07',
         expect.anything(),
       );
     });
@@ -834,13 +968,11 @@ describe('DashboardClient stock requests', () => {
     changePeriod(2, 7);
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/dashboard?from=2025-12-02&to=2025-12-07',
+        '/api/snapshot?from=2025-12-02&to=2025-12-07&date=2025-12-07',
         expect.anything(),
       );
     });
-    await waitFor(() => {
-      expect(stockCalls).toBe(2);
-    });
+    expect(stockCalls).toBe(1);
 
     await act(async () => {
       staleStock.resolve(
@@ -851,6 +983,65 @@ describe('DashboardClient stock requests', () => {
 
     expect(screen.queryByText('Старая ошибка остатков')).not.toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить остатки')).not.toBeInTheDocument();
+  });
+
+  it('refreshes all read models with a single /api/snapshot request', async () => {
+    const fetchSpy = mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
+
+    render(<DashboardClient initialData={initialData} />);
+    changePeriod(2, 7);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/snapshot?from=2025-12-02&to=2025-12-07&date=2025-12-07',
+        expect.anything(),
+      );
+    });
+    const urls = fetchSpy.mock.calls.map(([input]) => String(input));
+    expect(urls).toEqual(['/api/snapshot?from=2025-12-02&to=2025-12-07&date=2025-12-07']);
+  });
+
+  it('shows the applied stock date label and keeps it after a failed lookup', async () => {
+    let stockCalls = 0;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.startsWith('/api/stock')) {
+        stockCalls += 1;
+        if (stockCalls === 1) {
+          return Promise.resolve(
+            jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Сбой остатков' } }, 500),
+          );
+        }
+        return Promise.resolve(jsonResponse({ ...stockData, date: '2025-12-05' }));
+      }
+      return mockReadableDashboard()(input);
+    });
+
+    render(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
+
+    const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
+    const stockPicker = picker.closest('.ant-picker') as HTMLElement;
+    fireEvent.mouseDown(stockPicker);
+    fireEvent.click(stockPicker);
+    clickPickerDay(5);
+    expect(picker.value).toBe('05.12.2025');
+    expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+    expect(await screen.findByText('Сбой остатков')).toBeInTheDocument();
+    expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
+    expect(screen.queryByText('Остатки на 05.12.2025')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /На дату/ })).toBeEnabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /На дату/ }));
+    await waitFor(() => {
+      expect(screen.getByText('Остатки на 05.12.2025')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-05', expect.anything());
   });
 
   it('resets the stock date picker to the applied date after a period refresh', async () => {
@@ -953,7 +1144,7 @@ describe('SaleFormModal', () => {
 });
 
 describe('DashboardClient reset', () => {
-  it('resets demo data and refreshes all indicators', async () => {
+  it('resets demo data and refreshes all indicators with one snapshot request', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
       if (url === '/api/reset' && init?.method === 'POST') {
@@ -965,16 +1156,7 @@ describe('DashboardClient reset', () => {
           }),
         );
       }
-      if (url.startsWith('/api/stock')) return Promise.resolve(jsonResponse(stockData));
-      if (url.startsWith('/api/dashboard')) return Promise.resolve(jsonResponse(dashboard));
-      if (url.startsWith('/api/products')) {
-        return Promise.resolve(jsonResponse({ period: dashboard.period, items: products }));
-      }
-      if (url.startsWith('/api/marketplaces')) {
-        return Promise.resolve(jsonResponse({ period: dashboard.period, items: marketplaces }));
-      }
-      if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
-      if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
+      if (url.startsWith('/api/snapshot')) return Promise.resolve(jsonResponse(makeSnapshot()));
       return Promise.resolve(jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404));
     });
 
@@ -994,7 +1176,7 @@ describe('DashboardClient reset', () => {
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
         expect.anything(),
       );
     });
@@ -1002,7 +1184,11 @@ describe('DashboardClient reset', () => {
       '/api/reset',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-07', expect.anything());
+    const urls = fetchSpy.mock.calls.map(([input]) => String(input));
+    expect(urls).toEqual([
+      '/api/reset',
+      '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
+    ]);
   });
 });
 
@@ -1295,19 +1481,17 @@ function mockReadableDashboard(
       if (overrides.stockHandler) return overrides.stockHandler(url);
       return Promise.resolve(jsonResponse(stockData));
     }
-    if (url.startsWith('/api/dashboard')) {
+    if (url.startsWith('/api/snapshot')) {
       return Promise.resolve(
-        jsonResponse(overrides.dashboard ?? dashboard),
+        jsonResponse(
+          makeSnapshot({
+            dashboard: overrides.dashboard ?? dashboard,
+            products: { period, items: products },
+            marketplaces: { period, items: marketplaces },
+          }),
+        ),
       );
     }
-    if (url.startsWith('/api/products')) {
-      return Promise.resolve(jsonResponse({ period, items: products }));
-    }
-    if (url.startsWith('/api/marketplaces')) {
-      return Promise.resolve(jsonResponse({ period, items: marketplaces }));
-    }
-    if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
-    if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
     return Promise.resolve(
       jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
     );
@@ -1372,13 +1556,13 @@ describe('DashboardClient reset fencing', () => {
     });
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
         expect.anything(),
       );
     });
   });
 
-  it('keeps the old period when the post-reset refresh fails and allows Retry', async () => {
+  it('keeps the old period when the post-reset refresh fails, gates drilldowns, and restores seed on Retry', async () => {
     const initialPeriod = { from: '2025-12-02', to: '2025-12-07' };
     const initialWithPeriod = {
       ...initialData,
@@ -1400,13 +1584,16 @@ describe('DashboardClient reset fencing', () => {
             }),
           );
         }
-        if (failReads && url.startsWith('/api/dashboard')) {
+        if (failReads && url.startsWith('/api/snapshot')) {
           return Promise.resolve(
             jsonResponse(
               { error: { code: 'INTERNAL_ERROR', message: 'Сбой загрузки' } },
               500,
             ),
           );
+        }
+        if (url.startsWith('/api/sales/') && url.endsWith('/details')) {
+          return Promise.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
         }
         return mockReadableDashboard()(input, init);
       });
@@ -1416,19 +1603,39 @@ describe('DashboardClient reset fencing', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
 
     expect(await screen.findByText('Сбой загрузки')).toBeInTheDocument();
+    expect(
+      screen.getByText('Данные могли измениться. Обновите показатели, чтобы продолжить.'),
+    ).toBeInTheDocument();
     const rangeInputs = Array.from(
       document.querySelectorAll<HTMLInputElement>('.app-header .ant-picker-range input'),
     );
     expect(rangeInputs[0].value).toBe('02.12.2025');
     expect(rangeInputs[1].value).toBe('07.12.2025');
-    const retryButton = screen.getByRole('button', { name: 'Повторить' });
-    expect(retryButton).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Добавить продажу' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Добавить поступление' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    expect(screen.getAllByText('OZ-001').length).toBeGreaterThan(0);
+    const detailsButtons = Array.from(document.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    expect(detailsButtons.length).toBeGreaterThan(0);
+    expect(detailsButtons.every((button) => button.disabled)).toBe(true);
+    expect(
+      document.querySelector(
+        '.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)',
+      ),
+    ).toBeNull();
+
+    const retryButtons = screen.getAllByRole('button', { name: 'Повторить' });
+    expect(retryButtons.length).toBe(2);
+    expect(retryButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(false);
 
     failReads = false;
-    fireEvent.click(retryButton);
+    fireEvent.click(retryButtons[0]);
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
-        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
         expect.anything(),
       );
     });
@@ -1436,6 +1643,22 @@ describe('DashboardClient reset fencing', () => {
       expect(rangeInputs[0].value).toBe('01.12.2025');
     });
     expect(rangeInputs[1].value).toBe('07.12.2025');
+    await waitFor(() => {
+      expect(screen.queryByText('Сбой загрузки')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Данные могли измениться. Обновите показатели, чтобы продолжить.'),
+      ).not.toBeInTheDocument();
+    });
+    const restoredDetails = Array.from(document.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    expect(restoredDetails.length).toBeGreaterThan(0);
+    expect(restoredDetails.every((button) => !button.disabled)).toBe(true);
+    expect(
+      document.querySelector(
+        '.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)',
+      ),
+    ).not.toBeNull();
   });
 
   it('uses the latest applied stock date when refreshing after a write', async () => {
@@ -1495,14 +1718,255 @@ describe('DashboardClient reset fencing', () => {
     await waitFor(() => {
       expect(
         fetchSpy.mock.calls.some(
-          ([input]) => String(input).startsWith('/api/dashboard?from='),
+          ([input]) =>
+            String(input) ===
+            '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-05',
         ),
       ).toBe(true);
     });
-    expect(stockRequests.filter((url) => url === '/api/stock?date=2025-12-05')).toHaveLength(2);
+    expect(stockRequests.filter((url) => url === '/api/stock?date=2025-12-05')).toHaveLength(1);
   });
 });
 
+describe('Form raw numeric validation', () => {
+  it('SaleFormModal rejects comma-fractional quantity on blur then submit without posting', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    renderSaleModal();
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
+    fireEvent.change(quantity, { target: { value: '1,5' } });
+    fireEvent.blur(quantity);
+    expect(quantity.value).not.toBe('15');
+    expect(quantity.value).not.toBe('2');
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    expect(
+      await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('ReceiptFormModal rejects comma-fractional quantity on blur then submit without posting', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    renderReceiptModal();
+
+    selectOption('Товар', 'Товар Б (B)');
+    const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
+    fireEvent.change(quantity, { target: { value: '1,5' } });
+    fireEvent.blur(quantity);
+    expect(quantity.value).not.toBe('15');
+    expect(quantity.value).not.toBe('2');
+    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+      target: { value: '500' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+
+    expect(
+      await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('SaleFormModal rejects a negative price without clamping it to zero', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    renderSaleModal();
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    const price = screen.getByLabelText('Цена продажи за единицу, ₽') as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '-5' } });
+    fireEvent.blur(price);
+    expect(price.value).not.toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    expect(await screen.findByText('Цена не может быть отрицательной')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('ReceiptFormModal rejects a negative unit cost without clamping it to zero', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    renderReceiptModal();
+
+    selectOption('Товар', 'Товар Б (B)');
+    const cost = screen.getByLabelText('Цена закупки за единицу, ₽') as HTMLInputElement;
+    fireEvent.change(cost, { target: { value: '-5' } });
+    fireEvent.blur(cost);
+    expect(cost.value).not.toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+
+    expect(await screen.findByText('Цена не может быть отрицательной')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '-1', '1000001'])(
+    'SaleFormModal rejects out-of-range quantity %s',
+    async (value) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      renderSaleModal();
+
+      selectOption('Площадка', 'Wildberries');
+      selectOption('Товар', 'Товар Б (B)');
+      fireEvent.change(screen.getByLabelText('Количество'), { target: { value } });
+      fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+        target: { value: '1200' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+      expect(
+        await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
+      ).toBeInTheDocument();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it('SaleFormModal rejects a negative optional expense without clamping it', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    renderSaleModal();
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    const commission = screen.getByLabelText('Комиссия, ₽') as HTMLInputElement;
+    fireEvent.change(commission, { target: { value: '-1' } });
+    fireEvent.blur(commission);
+    expect(commission.value).not.toBe('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    expect(await screen.findByText('Сумма не может быть отрицательной')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('DashboardClient stale view after committed sale', () => {
+  it('keeps old rows but blocks drilldowns when snapshot refresh fails, then Retry restores them', async () => {
+    let failSnapshot = true;
+    const snapshotCalls: string[] = [];
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        if (url === '/api/sales' && init?.method === 'POST') {
+          return Promise.resolve(jsonResponse({ ok: true }, 201));
+        }
+        if (url.startsWith('/api/snapshot')) {
+          snapshotCalls.push(url);
+          if (failSnapshot) {
+            return Promise.resolve(
+              jsonResponse(
+                { error: { code: 'INTERNAL_ERROR', message: 'Сбой снапшота' } },
+                500,
+              ),
+            );
+          }
+          return Promise.resolve(jsonResponse(makeSnapshot()));
+        }
+        if (url.startsWith('/api/sales/') && url.endsWith('/details')) {
+          return Promise.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+        }
+        return Promise.resolve(
+          jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
+        );
+      });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Товары' }));
+    fireEvent.click(screen.getByLabelText('Открыть продажи товара «Товар А»'));
+    expect(screen.getByText('Продажи товара «Товар А»')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+    const modal = document
+      .getElementById('sale-form')!
+      .closest('.ant-modal') as HTMLElement;
+    const modalQueries = within(modal);
+    selectOption('Площадка', 'Wildberries', modalQueries);
+    selectOption('Товар', 'Товар Б (B)', modalQueries);
+    fireEvent.change(modalQueries.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '100' },
+    });
+    fireEvent.click(modalQueries.getByRole('button', { name: 'Добавить продажу' }));
+
+    expect(
+      await screen.findByText('Данные могли измениться. Обновите показатели, чтобы продолжить.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Сбой снапшота')).toBeInTheDocument();
+    expect(snapshotCalls).toEqual([
+      '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
+    ]);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Продажи товара «Товар А»')).not.toBeInTheDocument();
+    });
+    expect(
+      screen.getByLabelText('Открыть продажи товара «Товар А»'),
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    expect(screen.getAllByText('OZ-001').length).toBeGreaterThan(0);
+    const detailsButtons = Array.from(document.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    expect(detailsButtons.length).toBeGreaterThan(0);
+    expect(detailsButtons.every((button) => button.disabled)).toBe(true);
+    expect(
+      document.querySelector(
+        '.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)',
+      ),
+    ).toBeNull();
+
+    const warningText = screen.getByText(
+      'Данные могли измениться. Обновите показатели, чтобы продолжить.',
+    );
+    const warningAlert = warningText.closest('.ant-alert') as HTMLElement;
+    const staleRetry = within(warningAlert).getByRole('button', { name: 'Повторить' });
+
+    failSnapshot = false;
+    fireEvent.click(staleRetry);
+
+    await waitFor(() => {
+      expect(snapshotCalls).toHaveLength(2);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Данные могли измениться. Обновите показатели, чтобы продолжить.'),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Сбой снапшота')).not.toBeInTheDocument();
+    });
+    const restoredDetails = Array.from(document.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    expect(restoredDetails.length).toBeGreaterThan(0);
+    expect(restoredDetails.every((button) => !button.disabled)).toBe(true);
+    const expandIcon = document.querySelector(
+      '.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)',
+    );
+    expect(expandIcon).not.toBeNull();
+    fireEvent.click(expandIcon!);
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/sales/1/details', expect.anything());
+  });
+});
 describe('Modal open transition preserves drafts on prop updates', () => {
   it('keeps SaleFormModal draft and error when products/defaultDate change while open', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
