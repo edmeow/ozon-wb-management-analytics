@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import dayjs from 'dayjs';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from '@/components/AppHeader';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
+import { ProductsTable } from '@/components/ProductsTable';
+import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
+import { SalesTable } from '@/components/SalesTable';
+import { StockTable } from '@/components/StockTable';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
 import type {
   DashboardResponse,
   MarketplaceReportItem,
   ProductReportItem,
+  SaleDetailsResponse,
+  SaleItem,
+  StockResponse,
 } from '@/lib/types';
 
 beforeAll(() => {
@@ -39,10 +46,16 @@ beforeAll(() => {
     (window as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver =
       MockResizeObserver;
   }
+
+  // jsdom logs "Not implemented" when Ant Design measures scrollbars with a pseudo-element.
+  const originalGetComputedStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = ((element: Element) =>
+    originalGetComputedStyle(element)) as typeof window.getComputedStyle;
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 const dashboard: DashboardResponse = {
@@ -325,5 +338,254 @@ describe('OverviewTab', () => {
 
     expect(screen.getByText('Нет данных за выбранный период')).toBeInTheDocument();
     expect(screen.queryByTestId('marketplace-profit-chart')).not.toBeInTheDocument();
+  });
+});
+
+const stockData: StockResponse = {
+  date: '2025-12-07',
+  items: [
+    {
+      product_id: 1,
+      internal_sku: 'A',
+      product_name: 'Товар А',
+      lot_id: 1,
+      lot_date: '2025-12-01',
+      quantity_received: 1,
+      quantity_used: 1,
+      quantity_remaining: 0,
+      unit_cost_kop: 80000,
+      value_kop: 0,
+    },
+    {
+      product_id: 1,
+      internal_sku: 'A',
+      product_name: 'Товар А',
+      lot_id: 2,
+      lot_date: '2025-12-03',
+      quantity_received: 3,
+      quantity_used: 2,
+      quantity_remaining: 1,
+      unit_cost_kop: 100000,
+      value_kop: 100000,
+    },
+    {
+      product_id: 2,
+      internal_sku: 'B',
+      product_name: 'Товар Б',
+      lot_id: 3,
+      lot_date: '2025-12-04',
+      quantity_received: 5,
+      quantity_used: 2,
+      quantity_remaining: 3,
+      unit_cost_kop: 60000,
+      value_kop: 180000,
+    },
+  ],
+  totals: { quantity_remaining: 4, value_kop: 280000 },
+};
+
+describe('StockTable', () => {
+  it('marks consumed lots and shows the stock totals', () => {
+    render(<StockTable data={stockData} />);
+
+    const rows = screen.getAllByRole('row');
+    const firstLotRow = rows.find((row) => within(row).queryByText('01.12.2025'));
+    expect(firstLotRow).toBeDefined();
+    expect(within(firstLotRow!).getByText('израсходована')).toBeInTheDocument();
+
+    expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
+  });
+});
+
+describe('SaleDetailsDrawer', () => {
+  it('shows «Продажа не найдена» when the sale is missing', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Продажа не найдена' } }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    render(<SaleDetailsDrawer saleId={1} onClose={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Продажа не найдена')).toBeInTheDocument();
+    });
+  });
+
+  it('renders sale details, FIFO allocations and totals', async () => {
+    const details: SaleDetailsResponse = {
+      sale: { id: 1, marketplace: 'ozon', sale_number: 'OZ-001', occurred_at: '2025-12-05' },
+      line: {
+        id: 1,
+        product_id: 1,
+        product_name: 'Товар А',
+        quantity: 2,
+        unit_price_kop: 150000,
+        revenue_kop: 300000,
+      },
+      allocations: [
+        {
+          id: 1,
+          stock_lot_id: 1,
+          lot_date: '2025-12-01',
+          quantity: 1,
+          unit_cost_kop: 80000,
+          cost_kop: 80000,
+        },
+        {
+          id: 2,
+          stock_lot_id: 2,
+          lot_date: '2025-12-03',
+          quantity: 1,
+          unit_cost_kop: 100000,
+          cost_kop: 100000,
+        },
+      ],
+      expenses: {
+        commission_kop: 30000,
+        logistics_kop: 10000,
+        advertising_kop: 15000,
+        total_kop: 55000,
+      },
+      totals: { cost_kop: 180000, profit_kop: 65000, margin_pct: 21.67 },
+    };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(details), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    render(<SaleDetailsDrawer saleId={1} onClose={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('21,67%')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/sales/1/details', expect.anything());
+    expect(screen.getAllByText('01.12.2025').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('550,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('650,00 ₽').length).toBeGreaterThan(0);
+  });
+});
+
+const sales: SaleItem[] = [
+  {
+    id: 1,
+    marketplace: 'ozon',
+    sale_number: 'OZ-001',
+    occurred_at: '2025-12-05',
+    sale_line_id: 1,
+    product_id: 1,
+    product_name: 'Товар А',
+    quantity: 2,
+    unit_price_kop: 150000,
+    revenue_kop: 300000,
+    cost_kop: 180000,
+    expenses_kop: 55000,
+    profit_kop: 65000,
+    margin_pct: 21.67,
+  },
+  {
+    id: 3,
+    marketplace: 'ozon',
+    sale_number: 'OZ-002',
+    occurred_at: '2025-12-07',
+    sale_line_id: 3,
+    product_id: 2,
+    product_name: 'Товар Б',
+    quantity: 2,
+    unit_price_kop: 120000,
+    revenue_kop: 240000,
+    cost_kop: 120000,
+    expenses_kop: 44000,
+    profit_kop: 76000,
+    margin_pct: 31.67,
+  },
+];
+
+describe('SalesTable', () => {
+  it('lazy-loads FIFO allocations and expenses on expand and opens details', async () => {
+    const onOpenDetails = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          sale: { id: 1, marketplace: 'ozon', sale_number: 'OZ-001', occurred_at: '2025-12-05' },
+          line: {
+            id: 1,
+            product_id: 1,
+            product_name: 'Товар А',
+            quantity: 2,
+            unit_price_kop: 150000,
+            revenue_kop: 300000,
+          },
+          allocations: [
+            {
+              id: 1,
+              stock_lot_id: 1,
+              lot_date: '2025-12-01',
+              quantity: 1,
+              unit_cost_kop: 80000,
+              cost_kop: 80000,
+            },
+            {
+              id: 2,
+              stock_lot_id: 2,
+              lot_date: '2025-12-03',
+              quantity: 1,
+              unit_cost_kop: 100000,
+              cost_kop: 100000,
+            },
+          ],
+          expenses: {
+            commission_kop: 30000,
+            logistics_kop: 10000,
+            advertising_kop: 15000,
+            total_kop: 55000,
+          },
+          totals: { cost_kop: 180000, profit_kop: 65000, margin_pct: 21.67 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const { container } = render(
+      <SalesTable items={sales} onOpenDetails={onOpenDetails} />,
+    );
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const expandButton = container.querySelector('.ant-table-row-expand-icon');
+    expect(expandButton).not.toBeNull();
+    fireEvent.click(expandButton!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/sales/1/details', expect.anything());
+    expect(screen.getByText('1 800,00 ₽')).toBeInTheDocument();
+    expect(screen.getAllByText('550,00 ₽').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Детали' })[0]);
+    expect(onOpenDetails).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('ProductsTable', () => {
+  it('opens a drawer with the product sales and forwards «Детали»', () => {
+    const onOpenSale = vi.fn();
+    render(
+      <ProductsTable items={products} sales={sales} onOpenSale={onOpenSale} />,
+    );
+
+    fireEvent.click(screen.getByText('Товар А'));
+
+    const drawerTitle = screen.getByText('Продажи товара «Товар А»');
+    expect(drawerTitle).toBeInTheDocument();
+    const drawer = drawerTitle.closest('.ant-drawer') as HTMLElement;
+    expect(within(drawer).getByText('3 000,00 ₽')).toBeInTheDocument();
+    expect(within(drawer).queryByText('2 400,00 ₽')).not.toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Детали' }));
+    expect(onOpenSale).toHaveBeenCalledWith(1);
   });
 });

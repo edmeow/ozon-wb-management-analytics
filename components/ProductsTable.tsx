@@ -1,22 +1,108 @@
 'use client';
 
-import { Table, Typography } from 'antd';
+import { useState } from 'react';
+import { Button, Drawer, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { calcMarginPct } from '@/lib/accounting';
-import { formatPercent, formatRub } from '@/lib/format';
-import type { ProductReportItem } from '@/lib/types';
+import { formatDate, formatPercent, formatRub } from '@/lib/format';
+import type { Marketplace, ProductReportItem, SaleItem } from '@/lib/types';
 
 interface ProductsTableProps {
   items: ProductReportItem[];
+  sales: SaleItem[];
   loading?: boolean;
+  onOpenSale: (saleId: number) => void;
 }
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
 
+const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = {
+  ozon: { label: 'Ozon', color: 'blue' },
+  wb: { label: 'Wildberries', color: 'purple' },
+};
+
 const marginComparator = (a: ProductReportItem, b: ProductReportItem) =>
   (a.margin_pct ?? Number.NEGATIVE_INFINITY) - (b.margin_pct ?? Number.NEGATIVE_INFINITY);
 
-export function ProductsTable({ items, loading = false }: ProductsTableProps) {
+const productSalesColumns = (
+  onOpenSale: (saleId: number) => void,
+): ColumnsType<SaleItem> => [
+  {
+    title: 'Дата',
+    dataIndex: 'occurred_at',
+    key: 'occurred_at',
+    render: (value: string) => formatDate(value),
+  },
+  {
+    title: 'Площадка',
+    dataIndex: 'marketplace',
+    key: 'marketplace',
+    render: (value: Marketplace) => {
+      const meta = MARKETPLACE_META[value];
+      return <Tag color={meta.color}>{meta.label}</Tag>;
+    },
+  },
+  {
+    title: 'Количество',
+    dataIndex: 'quantity',
+    key: 'quantity',
+    align: 'right',
+    render: (value: number) => `${value} шт`,
+  },
+  {
+    title: 'Цена',
+    dataIndex: 'unit_price_kop',
+    key: 'unit_price_kop',
+    align: 'right',
+    render: (value: number) => formatRub(value),
+  },
+  {
+    title: 'Выручка',
+    dataIndex: 'revenue_kop',
+    key: 'revenue_kop',
+    align: 'right',
+    render: (value: number) => formatRub(value),
+  },
+  {
+    title: 'Себестоимость',
+    dataIndex: 'cost_kop',
+    key: 'cost_kop',
+    align: 'right',
+    render: (value: number) => formatRub(value),
+  },
+  {
+    title: 'Расходы',
+    dataIndex: 'expenses_kop',
+    key: 'expenses_kop',
+    align: 'right',
+    render: (value: number) => formatRub(value),
+  },
+  {
+    title: 'Прибыль',
+    dataIndex: 'profit_kop',
+    key: 'profit_kop',
+    align: 'right',
+    render: (value: number) => formatRub(value),
+  },
+  {
+    title: 'Действия',
+    key: 'actions',
+    render: (_, sale) => (
+      <Button size="small" onClick={() => onOpenSale(sale.id)}>
+        Детали
+      </Button>
+    ),
+  },
+];
+
+export function ProductsTable({
+  items,
+  sales,
+  loading = false,
+  onOpenSale,
+}: ProductsTableProps) {
+  const [selectedProduct, setSelectedProduct] = useState<ProductReportItem | null>(null);
+
   const columns: ColumnsType<ProductReportItem> = [
     {
       title: 'Товар',
@@ -130,26 +216,57 @@ export function ProductsTable({ items, loading = false }: ProductsTableProps) {
     formatRub(totals.stock_value_kop),
   ];
 
+  const productSales = selectedProduct
+    ? sales.filter((sale) => sale.product_id === selectedProduct.product_id)
+    : [];
+
   return (
-    <Table<ProductReportItem>
-      rowKey="product_id"
-      columns={columns}
-      dataSource={items}
-      loading={loading}
-      pagination={false}
-      locale={{ emptyText: EMPTY_TEXT }}
-      scroll={{ x: 1100 }}
-      summary={() => (
-        <Table.Summary fixed>
-          <Table.Summary.Row>
-            {summaryCells.map((cell, index) => (
-              <Table.Summary.Cell key={index} index={index} align={index === 0 ? 'left' : 'right'}>
-                <strong>{cell}</strong>
-              </Table.Summary.Cell>
-            ))}
-          </Table.Summary.Row>
-        </Table.Summary>
-      )}
-    />
+    <>
+      <Table<ProductReportItem>
+        rowKey="product_id"
+        columns={columns}
+        dataSource={items}
+        loading={loading}
+        pagination={false}
+        locale={{ emptyText: EMPTY_TEXT }}
+        scroll={{ x: 1100 }}
+        onRow={(record) => ({
+          onClick: () => setSelectedProduct(record),
+          style: { cursor: 'pointer' },
+        })}
+        summary={() => (
+          <Table.Summary fixed>
+            <Table.Summary.Row>
+              {summaryCells.map((cell, index) => (
+                <Table.Summary.Cell
+                  key={index}
+                  index={index}
+                  align={index === 0 ? 'left' : 'right'}
+                >
+                  <strong>{cell}</strong>
+                </Table.Summary.Cell>
+              ))}
+            </Table.Summary.Row>
+          </Table.Summary>
+        )}
+      />
+      <Drawer
+        title={selectedProduct ? `Продажи товара «${selectedProduct.name}»` : 'Продажи товара'}
+        width={720}
+        open={selectedProduct !== null}
+        onClose={() => setSelectedProduct(null)}
+        destroyOnHidden
+      >
+        <Table<SaleItem>
+          rowKey="id"
+          size="small"
+          columns={productSalesColumns(onOpenSale)}
+          dataSource={productSales}
+          pagination={false}
+          locale={{ emptyText: EMPTY_TEXT }}
+          scroll={{ x: 'max-content' }}
+        />
+      </Drawer>
+    </>
   );
 }

@@ -1,12 +1,19 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Alert, Button, Layout, Spin, Tabs } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, DatePicker, Layout, Space, Spin, Tabs } from 'antd';
+import type { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
+import 'dayjs/locale/ru';
 import { AppHeader } from '@/components/AppHeader';
 import { KpiCards } from '@/components/KpiCards';
 import { MarketplacesTable } from '@/components/MarketplacesTable';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ProductsTable } from '@/components/ProductsTable';
+import { ReceiptsTable } from '@/components/ReceiptsTable';
+import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
+import { SalesTable } from '@/components/SalesTable';
+import { StockTable } from '@/components/StockTable';
 import { apiFetch } from '@/lib/client-api';
 import type {
   DashboardResponse,
@@ -31,7 +38,13 @@ interface DashboardClientProps {
   initialData: InitialDashboardData;
 }
 
-type TabKey = 'overview' | 'products' | 'marketplaces';
+type TabKey = 'overview' | 'products' | 'marketplaces' | 'operations' | 'stock';
+
+interface LastRequest {
+  from: string | null;
+  to: string | null;
+  stockDate: string | null;
+}
 
 function buildQuery(from?: string | null, to?: string | null): string {
   if (!from || !to) return '';
@@ -41,35 +54,76 @@ function buildQuery(from?: string | null, to?: string | null): string {
   return `?${params.toString()}`;
 }
 
+function buildStockQuery(date: string | null): string {
+  return date ? `?date=${encodeURIComponent(date)}` : '';
+}
+
 export function DashboardClient({ initialData }: DashboardClientProps) {
+  const initialStockDate = initialData.stock.date ?? initialData.dashboard.period.to;
   const [dashboard, setDashboard] = useState<DashboardResponse>(initialData.dashboard);
   const [products, setProducts] = useState<ProductsResponse>(initialData.products);
   const [marketplaces, setMarketplaces] = useState<MarketplacesResponse>(initialData.marketplaces);
+  const [receipts, setReceipts] = useState<ReceiptsResponse>(initialData.receipts);
+  const [sales, setSales] = useState<SalesResponse>(initialData.sales);
+  const [stock, setStock] = useState<StockResponse>(initialData.stock);
+  const [stockDate, setStockDate] = useState<string | null>(initialStockDate);
+  const [stockDateInput, setStockDateInput] = useState<Dayjs | null>(() =>
+    initialStockDate ? dayjs(initialStockDate) : null,
+  );
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const [saleDetailsId, setSaleDetailsId] = useState<number | null>(null);
   const [period, setPeriod] = useState<Period>(initialData.dashboard.period);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const lastRequest = useRef<{ from: string | null; to: string | null }>({
+  const lastRequest = useRef<LastRequest>({
     from: initialData.dashboard.period.from,
     to: initialData.dashboard.period.to,
+    stockDate: initialStockDate,
   });
 
-  const refreshReadModels = async (from?: string | null, to?: string | null) => {
-    lastRequest.current = { from: from ?? null, to: to ?? null };
+  useEffect(() => {
+    setStockDateInput(stockDate ? dayjs(stockDate) : null);
+  }, [stockDate]);
+
+  const refreshAll = async (
+    from?: string | null,
+    to?: string | null,
+    stockDateArg?: string | null,
+  ) => {
+    const nextStockDate = stockDateArg ?? to ?? null;
+    lastRequest.current = { from: from ?? null, to: to ?? null, stockDate: nextStockDate };
     setLoading(true);
     setError(null);
+    setStockError(null);
 
     try {
       const query = buildQuery(from, to);
-      const [nextDashboard, nextProducts, nextMarketplaces] = await Promise.all([
+      const stockQuery = buildStockQuery(nextStockDate);
+      const [
+        nextDashboard,
+        nextProducts,
+        nextMarketplaces,
+        nextReceipts,
+        nextSales,
+        nextStock,
+      ] = await Promise.all([
         apiFetch<DashboardResponse>(`/api/dashboard${query}`),
         apiFetch<ProductsResponse>(`/api/products${query}`),
         apiFetch<MarketplacesResponse>(`/api/marketplaces${query}`),
+        apiFetch<ReceiptsResponse>(`/api/receipts${query}`),
+        apiFetch<SalesResponse>(`/api/sales${query}`),
+        apiFetch<StockResponse>(`/api/stock${stockQuery}`),
       ]);
       setDashboard(nextDashboard);
       setProducts(nextProducts);
       setMarketplaces(nextMarketplaces);
+      setReceipts(nextReceipts);
+      setSales(nextSales);
+      setStock(nextStock);
       setPeriod(nextDashboard.period);
+      setStockDate(nextStock.date ?? nextStockDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
     } finally {
@@ -78,11 +132,31 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   };
 
   const handlePeriodChange = (from: string, to: string) => {
-    void refreshReadModels(from, to);
+    void refreshAll(from, to, to);
   };
 
   const handleRetry = () => {
-    void refreshReadModels(lastRequest.current.from, lastRequest.current.to);
+    void refreshAll(
+      lastRequest.current.from,
+      lastRequest.current.to,
+      lastRequest.current.stockDate,
+    );
+  };
+
+  const handleApplyStockDate = async () => {
+    if (!stockDateInput) return;
+    const date = stockDateInput.format('YYYY-MM-DD');
+    setStockLoading(true);
+    setStockError(null);
+    try {
+      const nextStock = await apiFetch<StockResponse>(`/api/stock${buildStockQuery(date)}`);
+      setStock(nextStock);
+      setStockDate(nextStock.date ?? date);
+    } catch (err) {
+      setStockError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
+    } finally {
+      setStockLoading(false);
+    }
   };
 
   return (
@@ -124,7 +198,14 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                   {
                     key: 'products',
                     label: 'Товары',
-                    children: <ProductsTable items={products.items} loading={loading} />,
+                    children: (
+                      <ProductsTable
+                        items={products.items}
+                        sales={sales.items}
+                        loading={loading}
+                        onOpenSale={setSaleDetailsId}
+                      />
+                    ),
                   },
                   {
                     key: 'marketplaces',
@@ -133,12 +214,79 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                       <MarketplacesTable items={marketplaces.items} loading={loading} />
                     ),
                   },
+                  {
+                    key: 'operations',
+                    label: 'Операции',
+                    children: (
+                      <Tabs
+                        items={[
+                          {
+                            key: 'sales',
+                            label: 'Продажи',
+                            children: (
+                              <SalesTable
+                                items={sales.items}
+                                loading={loading}
+                                onOpenDetails={setSaleDetailsId}
+                              />
+                            ),
+                          },
+                          {
+                            key: 'receipts',
+                            label: 'Поступления',
+                            children: (
+                              <ReceiptsTable items={receipts.items} loading={loading} />
+                            ),
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                  {
+                    key: 'stock',
+                    label: 'Остатки',
+                    children: (
+                      <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
+                        <Space wrap>
+                          <DatePicker
+                            aria-label="Дата остатков"
+                            format="DD.MM.YYYY"
+                            value={stockDateInput}
+                            onChange={(value) => setStockDateInput(value)}
+                            allowClear={false}
+                            disabled={loading || stockLoading}
+                          />
+                          <Button
+                            type="primary"
+                            onClick={() => void handleApplyStockDate()}
+                            loading={stockLoading}
+                            disabled={!stockDateInput || loading}
+                          >
+                            На дату
+                          </Button>
+                        </Space>
+                        {stockError && (
+                          <Alert
+                            type="error"
+                            showIcon
+                            title="Не удалось загрузить остатки"
+                            description={stockError}
+                          />
+                        )}
+                        <StockTable data={stock} loading={loading || stockLoading} />
+                      </Space>
+                    ),
+                  },
                 ]}
               />
             </Spin>
           </div>
         </div>
       </Layout.Content>
+      <SaleDetailsDrawer
+        saleId={saleDetailsId}
+        onClose={() => setSaleDetailsId(null)}
+      />
     </Layout>
   );
 }
