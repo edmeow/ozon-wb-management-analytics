@@ -386,7 +386,7 @@ body {
   overflow-y: auto;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .app-shell__sidebar {
     display: none;
   }
@@ -1051,7 +1051,7 @@ body {
   border-top: 3px solid var(--expim-danger);
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 991px) {
   .app-header .app-header__range-picker {
     width: 230px;
   }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Button, Drawer } from 'antd';
+import { Alert, Button, Drawer, Grid } from 'antd';
 import { usePathname } from 'next/navigation';
 import { AppFooter } from '@/components/AppFooter';
 import { AppHeader } from '@/components/AppHeader';
@@ -38,6 +38,7 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname() || '/';
   const meta = getRouteMeta(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { lg: isDesktop = false } = Grid.useBreakpoint();
   const dashboard = useDashboard();
 
   useEffect(() => {
@@ -50,19 +51,8 @@ export function AppShell({ children }: AppShellProps) {
   }, [mobileOpen]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const desktopQuery = window.matchMedia('(min-width: 1024px)');
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setMobileOpen(false);
-    };
-    if (desktopQuery.matches) setMobileOpen(false);
-    if (typeof desktopQuery.addEventListener === 'function') {
-      desktopQuery.addEventListener('change', handleMediaChange);
-      return () => desktopQuery.removeEventListener('change', handleMediaChange);
-    }
-    desktopQuery.addListener(handleMediaChange);
-    return () => desktopQuery.removeListener(handleMediaChange);
-  }, []);
+    if (isDesktop) setMobileOpen(false);
+  }, [isDesktop]);
 
   return (
     <div className="app-shell">

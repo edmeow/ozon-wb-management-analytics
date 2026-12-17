@@ -339,12 +339,12 @@ describe('AppShell routes and persistence', () => {
       /\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*none;/s,
     );
     expect(css).toMatch(
-      /@media \(max-width: 1023px\)[\s\S]*\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*inline-flex;/s,
+      /@media \(max-width: 991px\)[\s\S]*\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*inline-flex;/s,
     );
   });
 
   it('closes the mobile drawer when the viewport switches to desktop', async () => {
-    let changeListener: ((event: MediaQueryListEvent) => void) | null = null;
+    const changeListeners: Array<(event: MediaQueryListEvent) => void> = [];
     const originalMatchMedia = window.matchMedia;
     const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
       matches: false,
@@ -353,8 +353,8 @@ describe('AppShell routes and persistence', () => {
       addListener: () => {},
       removeListener: () => {},
       addEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
-        if (query === '(min-width: 1024px)' && type === 'change') {
-          changeListener = listener;
+        if (query === '(min-width: 992px)' && type === 'change') {
+          changeListeners.push(listener);
         }
       },
       removeEventListener: () => {},
@@ -372,9 +372,11 @@ describe('AppShell routes and persistence', () => {
           document.querySelector('.app-shell__drawer')?.closest('.ant-drawer'),
         ).toHaveClass('ant-drawer-open');
       });
-      expect(changeListener).not.toBeNull();
+      expect(changeListeners.length).toBeGreaterThan(0);
       act(() => {
-        changeListener?.({ matches: true } as MediaQueryListEvent);
+        for (const listener of changeListeners) {
+          listener({ matches: true } as MediaQueryListEvent);
+        }
       });
       await waitFor(() => {
         expect(
