@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
@@ -425,18 +426,108 @@ describe('AppShell routes and persistence', () => {
     expect(document.querySelector('.app-sidebar__link--active')).toBeNull();
   });
 
-  it('opens the navigation drawer from the header menu button on mobile', async () => {
+  it('opens an accessible navigation drawer and closes it by link, Escape and mask', async () => {
     renderDashboard(initialData, '/');
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню навигации' }));
+    const drawerRoot = () =>
+      document.querySelector('.app-shell__drawer')?.closest('.ant-drawer') ??
+      document.querySelector('.ant-drawer');
+    const openDrawer = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Открыть меню навигации' }));
+      await waitFor(() => {
+        expect(drawerRoot()).toHaveClass('ant-drawer-open');
+      });
+      return screen.getByRole('dialog', { name: 'Навигация EXPIM' });
+    };
+    const expectClosed = async () => {
+      await waitFor(() => {
+        expect(drawerRoot()).not.toHaveClass('ant-drawer-open');
+      });
+    };
 
-    await waitFor(() => {
-      expect(document.querySelector('.app-shell__drawer .app-sidebar')).not.toBeNull();
-    });
-    const drawer = document.querySelector('.app-shell__drawer') as HTMLElement;
-    expect(within(drawer).getByRole('link', { name: 'Операции' })).toHaveAttribute(
+    const dialog = await openDrawer();
+    expect(within(dialog).getByRole('link', { name: 'Операции' })).toHaveAttribute(
       'href',
       '/operations',
     );
+    const preventNavigation = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('click', preventNavigation);
+    fireEvent.click(within(dialog).getByRole('link', { name: 'Операции' }));
+    document.removeEventListener('click', preventNavigation);
+    await expectClosed();
+
+    await openDrawer();
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
+      );
+    });
+    await expectClosed();
+
+    await openDrawer();
+    const mask = document.querySelector('.ant-drawer-mask') as HTMLElement;
+    expect(mask).not.toBeNull();
+    fireEvent.click(mask);
+    await expectClosed();
+  });
+
+  it('defines sticky header and desktop-hidden mobile menu button styles', () => {
+    const css = readFileSync('app/globals.css', 'utf8');
+    expect(css).toMatch(/\.app-header\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s);
+    expect(css).toMatch(
+      /\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*none;/s,
+    );
+    expect(css).toMatch(
+      /@media \(max-width: 1023px\)[\s\S]*\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*inline-flex;/s,
+    );
+  });
+
+  it('preserves sales sort and expanded rows across route navigation', async () => {
+    let detailsCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') {
+        detailsCalls += 1;
+        return Promise.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      }
+      if (url === '/api/sales/3/details') {
+        detailsCalls += 1;
+        return Promise.resolve(jsonResponse(saleDetails(3, '2025-12-01', 55000)));
+      }
+      return mockReadableDashboard()(input, init);
+    });
+
+    const view = renderDashboard(initialData, '/operations');
+    const dateHeader = Array.from(
+      document.querySelectorAll<HTMLElement>('.ant-table-thead th'),
+    ).find((header) => header.textContent?.includes('Дата'));
+    expect(dateHeader).toBeDefined();
+    fireEvent.click(dateHeader!);
+    fireEvent.click(dateHeader!);
+
+    const expandIcons = document.querySelectorAll('.ant-table-row-expand-icon');
+    fireEvent.click(expandIcons[0]);
+    fireEvent.click(expandIcons[1]);
+    await waitFor(() => {
+      expect(document.querySelectorAll('.ant-table-expanded-row')).toHaveLength(2);
+      expect(screen.getAllByText('Расходы').length).toBeGreaterThanOrEqual(2);
+    });
+    const saleRows = () =>
+      Array.from(document.querySelectorAll('.ant-table-tbody > tr.ant-table-row'))
+        .filter((row) => !row.closest('.ant-table-expanded-row'))
+        .map((row) => row.textContent ?? '');
+    expect(saleRows()[0]).toContain('OZ-002');
+    expect(detailsCalls).toBe(2);
+
+    view.navigate('/stock');
+    expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
+    view.navigate('/operations');
+
+    expect(saleRows()[0]).toContain('OZ-002');
+    expect(saleRows()[1]).toContain('OZ-001');
+    expect(document.querySelectorAll('.ant-table-expanded-row')).toHaveLength(2);
+    expect(screen.getAllByText('Расходы').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('Партия').length).toBeGreaterThan(0);
+    expect(detailsCalls).toBe(2);
   });
 });
 

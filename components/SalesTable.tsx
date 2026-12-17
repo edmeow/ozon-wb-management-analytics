@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import type { Key } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Button, Descriptions, Space, Spin, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { apiFetch } from '@/lib/client-api';
+import {
+  EMPTY_SALES_TABLE_UI,
+  useDashboardUiStore,
+  type SalesTableUiState,
+} from '@/lib/dashboard-ui-store';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
 import type { SaleDetailsStore } from '@/lib/sale-details-store';
 import type {
@@ -77,68 +81,146 @@ export function SalesTable({
   detailsStore,
   onOpenDetails,
 }: SalesTableProps) {
-  const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
-  const [detailsCache, setDetailsCache] = useState<Record<number, SaleDetailsResponse>>({});
-  const [detailsLoading, setDetailsLoading] = useState<Record<number, boolean>>({});
-  const [detailsErrors, setDetailsErrors] = useState<Record<number, string>>({});
-  const [activeDetailsId, setActiveDetailsId] = useState<number | null>(null);
-  const { applySortOrders, handleTableChange } = useTableSort<SaleItem>();
+  const uiStore = useDashboardUiStore();
+  const [localUiState, setLocalUiState] = useState<SalesTableUiState>(EMPTY_SALES_TABLE_UI);
+  const subscribe = useCallback(
+    (listener: () => void) => (uiStore ? uiStore.subscribe(listener) : () => {}),
+    [uiStore],
+  );
+  const getSnapshot = useCallback(
+    () => (uiStore ? uiStore.getSalesTableState() : EMPTY_SALES_TABLE_UI),
+    [uiStore],
+  );
+  const storedUiState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const uiState = uiStore ? storedUiState : localUiState;
+  const updateUiState = useCallback(
+    (updater: (prev: SalesTableUiState) => SalesTableUiState) => {
+      if (uiStore) {
+        uiStore.setSalesTableState(updater);
+      } else {
+        setLocalUiState(updater);
+      }
+    },
+    [uiStore],
+  );
+  const {
+    expandedRowKeys,
+    detailsCache,
+    detailsLoading,
+    detailsErrors,
+    activeDetailsId,
+  } = uiState;
+  const { applySortOrders, handleTableChange } = useTableSort<SaleItem>({}, 'sales');
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
   const requestTokensRef = useRef<Record<number, number>>({});
+  const prevItemsRef = useRef(items);
+  const prevStaleRef = useRef(stale);
 
   useEffect(() => {
+    const itemsChanged = prevItemsRef.current !== items;
+    const staleChanged = prevStaleRef.current !== stale;
+    prevItemsRef.current = items;
+    prevStaleRef.current = stale;
+    if (!itemsChanged && !staleChanged) return;
     generationRef.current += 1;
     requestSeqRef.current += 1;
     requestTokensRef.current = {};
-    setExpandedRowKeys([]);
-    setDetailsCache({});
-    setDetailsLoading({});
-    setDetailsErrors({});
-    setActiveDetailsId(null);
-  }, [items, stale]);
+    updateUiState(() => ({
+      expandedRowKeys: [],
+      detailsCache: {},
+      detailsLoading: {},
+      detailsErrors: {},
+      activeDetailsId: null,
+    }));
+  }, [items, stale, updateUiState]);
 
-  const loadDetails = async (saleId: number) => {
-    if (stale) return;
-    const generation = generationRef.current;
-    const requestId = ++requestSeqRef.current;
-    requestTokensRef.current[saleId] = requestId;
-    const isCurrent = () =>
-      !stale &&
-      generationRef.current === generation &&
-      requestTokensRef.current[saleId] === requestId;
+  const loadDetails = useCallback(
+    async (saleId: number) => {
+      if (stale) return;
+      const generation = generationRef.current;
+      const requestId = ++requestSeqRef.current;
+      requestTokensRef.current[saleId] = requestId;
+      const isCurrent = () =>
+        !stale &&
+        generationRef.current === generation &&
+        requestTokensRef.current[saleId] === requestId;
 
-    setDetailsLoading((prev) => ({ ...prev, [saleId]: true }));
-    setDetailsErrors((prev) => {
-      if (!(saleId in prev)) return prev;
-      const next = { ...prev };
-      delete next[saleId];
-      return next;
-    });
-    try {
-      const request = detailsStore
-        ? detailsStore.load(saleId)
-        : apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
-      const data = await request;
-      if (!isCurrent()) return;
-      setDetailsCache((prev) => ({ ...prev, [saleId]: data }));
-      setDetailsLoading((prev) => ({ ...prev, [saleId]: false }));
-    } catch (err) {
-      if (!isCurrent()) return;
-      setDetailsErrors((prev) => ({
-        ...prev,
-        [saleId]: err instanceof Error ? err.message : 'Не удалось выполнить запрос',
-      }));
-      setDetailsLoading((prev) => ({ ...prev, [saleId]: false }));
+      updateUiState((prev) => {
+        const nextErrors = { ...prev.detailsErrors };
+        delete nextErrors[saleId];
+        return {
+          ...prev,
+          detailsLoading: { ...prev.detailsLoading, [saleId]: true },
+          detailsErrors: nextErrors,
+        };
+      });
+      try {
+        const request = detailsStore
+          ? detailsStore.load(saleId)
+          : apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
+        const data = await request;
+        if (!isCurrent()) return;
+        updateUiState((prev) => ({
+          ...prev,
+          detailsCache: { ...prev.detailsCache, [saleId]: data },
+          detailsLoading: { ...prev.detailsLoading, [saleId]: false },
+        }));
+      } catch (err) {
+        if (!isCurrent()) return;
+        updateUiState((prev) => ({
+          ...prev,
+          detailsErrors: {
+            ...prev.detailsErrors,
+            [saleId]: err instanceof Error ? err.message : 'Не удалось выполнить запрос',
+          },
+          detailsLoading: { ...prev.detailsLoading, [saleId]: false },
+        }));
+      }
+    },
+    [detailsStore, stale, updateUiState],
+  );
+
+  useEffect(() => {
+    for (const key of expandedRowKeys) {
+      const saleId = Number(key);
+      if (
+        !detailsCache[saleId] &&
+        !detailsLoading[saleId] &&
+        !detailsErrors[saleId]
+      ) {
+        void loadDetails(saleId);
+      }
     }
-  };
+    return () => {
+      generationRef.current += 1;
+      requestSeqRef.current += 1;
+      requestTokensRef.current = {};
+      if (uiStore) {
+        uiStore.setSalesTableState((prev) =>
+          Object.keys(prev.detailsLoading).length === 0
+            ? prev
+            : { ...prev, detailsLoading: {} },
+        );
+      }
+    };
+    // Rehydrate persisted expanded rows only on mount/unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleExpand = (expanded: boolean, record: SaleItem) => {
     if (stale || resetting) return;
-    setExpandedRowKeys((prev) =>
-      expanded ? [...prev, record.id] : prev.filter((key) => key !== record.id),
-    );
-    setActiveDetailsId((prev) => (expanded ? record.id : prev === record.id ? null : prev));
+    updateUiState((prev) => ({
+      ...prev,
+      expandedRowKeys: expanded
+        ? [...prev.expandedRowKeys, record.id]
+        : prev.expandedRowKeys.filter((key) => key !== record.id),
+      activeDetailsId: expanded
+        ? record.id
+        : prev.activeDetailsId === record.id
+          ? null
+          : prev.activeDetailsId,
+    }));
     if (expanded && !detailsCache[record.id]) {
       void loadDetails(record.id);
     }

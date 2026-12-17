@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Drawer } from 'antd';
 import { usePathname } from 'next/navigation';
 import { AppFooter } from '@/components/AppFooter';
@@ -15,6 +15,8 @@ interface RouteMeta {
   title: string;
   subtitle?: string;
 }
+
+const MOBILE_NAV_TITLE_ID = 'expim-mobile-navigation-title';
 
 const ROUTE_META: Record<string, RouteMeta> = {
   '/': { title: 'Обзор', subtitle: 'Сводка по бизнесу за выбранный период' },
@@ -38,6 +40,15 @@ export function AppShell({ children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const dashboard = useDashboard();
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
+
   return (
     <div className="app-shell">
       <div className="app-shell__sidebar">
@@ -47,9 +58,10 @@ export function AppShell({ children }: AppShellProps) {
       <Drawer
         size={280}
         placement="left"
+        title={<span id={MOBILE_NAV_TITLE_ID}>Навигация EXPIM</span>}
+        aria-labelledby={MOBILE_NAV_TITLE_ID}
         open={mobileOpen}
         onClose={() => setMobileOpen(false)}
-        closable={false}
         className="app-shell__drawer"
         destroyOnHidden
       >

@@ -17,7 +17,7 @@ export function ReceiptsTable({
   items,
   loading = false,
 }: ReceiptsTableProps) {
-  const { applySortOrders, handleTableChange } = useTableSort<ReceiptItem>();
+  const { applySortOrders, handleTableChange } = useTableSort<ReceiptItem>({}, 'receipts');
   const columns: ColumnsType<ReceiptItem> = [
     {
       title: 'Дата',

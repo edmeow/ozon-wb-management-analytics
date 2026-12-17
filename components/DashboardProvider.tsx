@@ -15,6 +15,11 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
 import { apiFetch } from '@/lib/client-api';
+import {
+  createDashboardUiStore,
+  DashboardUiStoreContext,
+  type DashboardUiStore,
+} from '@/lib/dashboard-ui-store';
 import { createSaleDetailsStore, type SaleDetailsStore } from '@/lib/sale-details-store';
 import type {
   DashboardResponse,
@@ -136,6 +141,11 @@ export function DashboardProvider({ initialData, children }: DashboardProviderPr
     saleDetailsStoreRef.current = createSaleDetailsStore();
   }
   const saleDetailsStore = saleDetailsStoreRef.current;
+  const uiStoreRef = useRef<DashboardUiStore | null>(null);
+  if (uiStoreRef.current === null) {
+    uiStoreRef.current = createDashboardUiStore();
+  }
+  const uiStore = uiStoreRef.current;
 
   useEffect(() => {
     setStockDateInput(stockDate ? dayjs(stockDate) : null);
@@ -143,7 +153,8 @@ export function DashboardProvider({ initialData, children }: DashboardProviderPr
 
   useEffect(() => {
     saleDetailsStore.clear();
-  }, [saleDetailsStore, sales, viewStale]);
+    uiStore.resetSalesTableView();
+  }, [saleDetailsStore, uiStore, sales, viewStale]);
 
   const refreshAll = async (
     from?: string | null,
@@ -309,7 +320,13 @@ export function DashboardProvider({ initialData, children }: DashboardProviderPr
     defaultDate,
   };
 
-  return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
+  return (
+    <DashboardContext.Provider value={value}>
+      <DashboardUiStoreContext.Provider value={uiStore}>
+        {children}
+      </DashboardUiStoreContext.Provider>
+    </DashboardContext.Provider>
+  );
 }
 
 export function useDashboard(): DashboardContextValue {

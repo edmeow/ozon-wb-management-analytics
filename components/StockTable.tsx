@@ -19,7 +19,7 @@ export function StockTable({
   loading = false,
   resetting = false,
 }: StockTableProps) {
-  const { applySortOrders, handleTableChange } = useTableSort<StockItem>();
+  const { applySortOrders, handleTableChange } = useTableSort<StockItem>({}, 'stock');
   const columns: ColumnsType<StockItem> = [
     {
       title: 'Товар',

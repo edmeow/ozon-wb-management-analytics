@@ -113,9 +113,10 @@ export function ProductsTable({
 }: ProductsTableProps) {
   const [selectedProduct, setSelectedProduct] = useState<ProductReportItem | null>(null);
   const drilldownBlocked = stale || resetting;
-  const { applySortOrders, handleTableChange } = useTableSort<ProductReportItem>({
-    profit_kop: 'descend',
-  });
+  const { applySortOrders, handleTableChange } = useTableSort<ProductReportItem>(
+    { profit_kop: 'descend' },
+    'products',
+  );
 
   useEffect(() => {
     if (stale) setSelectedProduct(null);

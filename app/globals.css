@@ -320,6 +320,9 @@ body {
 
 /* Header (full redesign in Task 5) */
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -330,6 +333,7 @@ body {
   padding: 12px 24px;
   background: var(--expim-surface);
   border-bottom: 1px solid var(--expim-border);
+  box-shadow: 0 4px 18px rgba(11, 11, 15, 0.04);
   line-height: normal;
 }
 
@@ -358,14 +362,25 @@ body {
   line-height: 1.35;
 }
 
-.app-header__menu-button {
+.app-header .app-header__menu-button.ant-btn {
   display: none;
   flex: 0 0 auto;
 }
 
 .app-shell__drawer .ant-drawer-content,
-.app-shell__drawer .ant-drawer-body {
+.app-shell__drawer .ant-drawer-body,
+.app-shell__drawer .ant-drawer-header {
   background: var(--expim-black);
+  color: #FFFFFF;
+}
+
+.app-shell__drawer .ant-drawer-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.app-shell__drawer .ant-drawer-title,
+.app-shell__drawer .ant-drawer-close {
+  color: #FFFFFF;
 }
 
 .app-shell__drawer .ant-drawer-body {
@@ -383,7 +398,7 @@ body {
     min-height: 100%;
   }
 
-  .app-header__menu-button {
+  .app-header .app-header__menu-button.ant-btn {
     display: inline-flex;
   }
 }

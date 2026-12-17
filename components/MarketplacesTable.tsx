@@ -26,7 +26,7 @@ export function MarketplacesTable({
   items,
   loading = false,
 }: MarketplacesTableProps) {
-  const { applySortOrders, handleTableChange } = useTableSort<MarketplaceReportItem>();
+  const { applySortOrders, handleTableChange } = useTableSort<MarketplaceReportItem>({}, 'marketplaces');
   const columns: ColumnsType<MarketplaceReportItem> = [
     {
       title: 'Площадка',
