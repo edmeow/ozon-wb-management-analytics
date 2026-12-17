@@ -4,6 +4,7 @@ import { Button, DatePicker, Layout, Popconfirm, Space, Spin, Typography } from 
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
+import { MenuIcon } from '@/components/icons';
 import type { Period } from '@/lib/types';
 
 // App Router: initialize Day.js Russian locale in a client module so the
@@ -28,6 +29,9 @@ interface AppHeaderProps {
   loading: boolean;
   resetting: boolean;
   stale?: boolean;
+  title?: string;
+  subtitle?: string;
+  onOpenMenu?: () => void;
   onPeriodChange: (from: string, to: string) => void;
   onAddReceipt: () => void;
   onAddSale: () => void;
@@ -39,6 +43,9 @@ export function AppHeader({
   loading,
   resetting,
   stale = false,
+  title = 'Управленческая аналитика EXPIM',
+  subtitle,
+  onOpenMenu,
   onPeriodChange,
   onAddReceipt,
   onAddSale,
@@ -58,9 +65,25 @@ export function AppHeader({
 
   return (
     <Layout.Header className="app-header">
-      <Typography.Title level={4} className="app-header__title">
-        Управленческая аналитика EXPIM
-      </Typography.Title>
+      <div className="app-header__heading">
+        {onOpenMenu && (
+          <Button
+            type="text"
+            className="app-header__menu-button"
+            aria-label="Открыть меню навигации"
+            icon={<MenuIcon />}
+            onClick={onOpenMenu}
+          />
+        )}
+        <div className="app-header__titles">
+          <Typography.Title level={4} className="app-header__title">
+            {title}
+          </Typography.Title>
+          {subtitle && (
+            <Typography.Text className="app-header__subtitle">{subtitle}</Typography.Text>
+          )}
+        </div>
+      </div>
       <Space wrap>
         <RangePicker
           aria-label="Период отчёта"

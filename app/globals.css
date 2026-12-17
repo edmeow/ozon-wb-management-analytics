@@ -333,9 +333,44 @@ body {
   line-height: normal;
 }
 
+.app-header__heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-header__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .app-header__title {
   margin: 0 !important;
   color: var(--expim-ink) !important;
+}
+
+.app-header__subtitle {
+  color: var(--expim-muted) !important;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.app-header__menu-button {
+  display: none;
+  flex: 0 0 auto;
+}
+
+.app-shell__drawer .ant-drawer-content,
+.app-shell__drawer .ant-drawer-body {
+  background: var(--expim-black);
+}
+
+.app-shell__drawer .ant-drawer-body {
+  padding: 0;
+  overflow-y: auto;
 }
 
 @media (max-width: 1023px) {
@@ -346,6 +381,10 @@ body {
   .app-sidebar {
     width: 100%;
     min-height: 100%;
+  }
+
+  .app-header__menu-button {
+    display: inline-flex;
   }
 }
 

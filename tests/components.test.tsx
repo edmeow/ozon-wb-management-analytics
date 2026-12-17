@@ -6,10 +6,16 @@ import dayjs from 'dayjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppFooter } from '@/components/AppFooter';
 import { AppHeader } from '@/components/AppHeader';
+import { AppShell } from '@/components/AppShell';
 import { ExpimLogo } from '@/components/brand/ExpimLogo';
-import { DashboardClient } from '@/components/DashboardClient';
+import { DashboardProvider } from '@/components/DashboardProvider';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
+import { MarketplacesPage } from '@/components/pages/MarketplacesPage';
+import { OperationsPage } from '@/components/pages/OperationsPage';
+import { OverviewPage } from '@/components/pages/OverviewPage';
+import { ProductsPage } from '@/components/pages/ProductsPage';
+import { StockPage } from '@/components/pages/StockPage';
 import { ProductsTable } from '@/components/ProductsTable';
 import { ReceiptFormModal } from '@/components/ReceiptFormModal';
 import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
@@ -21,12 +27,19 @@ import { formatDate, formatPercent, formatRub } from '@/lib/format';
 import { EXPIM_COLORS, EXPIM_THEME } from '@/lib/theme';
 import type {
   DashboardResponse,
+  InitialDashboardData,
   MarketplaceReportItem,
   ProductReportItem,
   SaleDetailsResponse,
   SaleItem,
   StockResponse,
 } from '@/lib/types';
+
+let mockPathname = '/';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockPathname,
+}));
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -351,6 +364,79 @@ describe('EXPIM brand foundation', () => {
     expect(
       contrastRatio(String(EXPIM_THEME.token?.colorLink), EXPIM_COLORS.canvas),
     ).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('AppShell routes and persistence', () => {
+  it('changes active nav, title and page content without remounting shell or resetting provider state', async () => {
+    mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
+    const view = renderDashboard(initialData, '/');
+    const header = document.querySelector('.app-header') as HTMLElement;
+    const sidebar = document.querySelector('.app-sidebar');
+    const footer = document.querySelector('.app-footer');
+
+    expect(within(header).getByText('Обзор')).toBeInTheDocument();
+    expect(
+      within(header).getByText('Сводка по бизнесу за выбранный период'),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.app-sidebar__link--active')).toHaveTextContent('Обзор');
+    expect(document.querySelectorAll('.ant-statistic').length).toBeGreaterThan(0);
+    expect(screen.getByText('© 2026 EXPIM')).toBeInTheDocument();
+
+    changePeriod(2, 7);
+    const rangeInputs = () =>
+      Array.from(
+        document.querySelectorAll<HTMLInputElement>('.app-header .ant-picker-range input'),
+      );
+    await waitFor(() => {
+      expect(rangeInputs()[0].value).toBe('02.12.2025');
+    });
+
+    view.navigate('/products');
+    expect(document.querySelector('.app-sidebar')).toBe(sidebar);
+    expect(document.querySelector('.app-footer')).toBe(footer);
+    expect(document.querySelector('.app-sidebar__link--active')).toHaveTextContent('Товары');
+    expect(within(header).getByText('Товары')).toBeInTheDocument();
+    expect(
+      within(header).queryByText('Сводка по бизнесу за выбранный период'),
+    ).not.toBeInTheDocument();
+    expect(document.querySelectorAll('.ant-statistic')).toHaveLength(0);
+    expect(screen.getByText('Товар А')).toBeInTheDocument();
+    expect(rangeInputs()[0].value).toBe('02.12.2025');
+    expect(rangeInputs()[1].value).toBe('07.12.2025');
+
+    view.navigate('/operations');
+    expect(within(header).getByText('Операции')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Продажи' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Поступления' })).toBeInTheDocument();
+    expect(screen.getByText('OZ-001')).toBeInTheDocument();
+
+    view.navigate('/stock');
+    expect(within(header).getByText('Остатки')).toBeInTheDocument();
+    expect(screen.getByLabelText('Дата остатков')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'На дату' })).toBeInTheDocument();
+
+    view.navigate('/marketplaces');
+    expect(within(header).getByText('Маркетплейсы')).toBeInTheDocument();
+    expect(screen.getByText('Ozon')).toBeInTheDocument();
+
+    view.navigate('/unknown');
+    expect(within(header).getByText('Управленческая аналитика')).toBeInTheDocument();
+    expect(document.querySelector('.app-sidebar__link--active')).toBeNull();
+  });
+
+  it('opens the navigation drawer from the header menu button on mobile', async () => {
+    renderDashboard(initialData, '/');
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню навигации' }));
+
+    await waitFor(() => {
+      expect(document.querySelector('.app-shell__drawer .app-sidebar')).not.toBeNull();
+    });
+    const drawer = document.querySelector('.app-shell__drawer') as HTMLElement;
+    expect(within(drawer).getByRole('link', { name: 'Операции' })).toHaveAttribute(
+      'href',
+      '/operations',
+    );
   });
 });
 
@@ -1116,8 +1202,7 @@ describe('DashboardClient stock requests', () => {
       return Promise.resolve(jsonResponse(freshStock));
     });
 
-    render(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-07', expect.anything());
@@ -1163,8 +1248,7 @@ describe('DashboardClient stock requests', () => {
       return Promise.resolve(jsonResponse(stockData));
     });
 
-    render(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
 
     changePeriod(2, 7);
@@ -1190,7 +1274,7 @@ describe('DashboardClient stock requests', () => {
   it('refreshes all read models with a single /api/snapshot request', async () => {
     const fetchSpy = mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
 
-    render(<DashboardClient initialData={initialData} />);
+    renderDashboard(initialData);
     changePeriod(2, 7);
 
     await waitFor(() => {
@@ -1219,8 +1303,7 @@ describe('DashboardClient stock requests', () => {
       return mockReadableDashboard()(input);
     });
 
-    render(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
 
     const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
@@ -1260,8 +1343,7 @@ describe('DashboardClient stock requests', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     const scroller = document.querySelector('.ant-table-content') as HTMLElement;
     expect(scroller).not.toBeNull();
 
@@ -1276,8 +1358,7 @@ describe('DashboardClient stock requests', () => {
   it('resets the stock date picker to the applied date after a period refresh', async () => {
     mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
 
-    render(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
 
     const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
     expect(picker.value).toBe('07.12.2025');
@@ -1389,13 +1470,7 @@ describe('DashboardClient reset', () => {
       return Promise.resolve(jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404));
     });
 
-    render(
-      <ConfigProvider>
-        <App>
-          <DashboardClient initialData={initialData} />
-        </App>
-      </ConfigProvider>,
-    );
+    renderDashboard(initialData);
 
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
     expect(
@@ -1464,7 +1539,7 @@ describe('DashboardClient reset', () => {
       );
     });
 
-    renderInApp(<DashboardClient initialData={changedInitial} />);
+    const { navigate } = renderDashboard(changedInitial);
     const rangeInputs = Array.from(
       document.querySelectorAll<HTMLInputElement>('.app-header .ant-picker-range input'),
     );
@@ -1474,7 +1549,7 @@ describe('DashboardClient reset', () => {
     expect(screen.getByText('1 124,56 ₽')).toBeInTheDocument();
     expect(screen.getByText('9 999,00 ₽')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    navigate('/operations');
     expect(screen.getAllByText('CHANGED-001').length).toBeGreaterThan(0);
     expect(screen.queryByText('OZ-001')).not.toBeInTheDocument();
 
@@ -1492,7 +1567,10 @@ describe('DashboardClient reset', () => {
     expect(screen.queryByText('1 234,56 ₽')).not.toBeInTheDocument();
     expect(screen.queryByText('1 124,56 ₽')).not.toBeInTheDocument();
     expect(screen.queryByText('9 999,00 ₽')).not.toBeInTheDocument();
-    expect(screen.getAllByText('6 900,00 ₽').length).toBeGreaterThan(0);
+    navigate('/');
+    await waitFor(() => {
+      expect(screen.getAllByText('6 900,00 ₽').length).toBeGreaterThan(0);
+    });
     expect(screen.getAllByText('1 610,00 ₽').length).toBeGreaterThan(0);
     expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
   });
@@ -1514,8 +1592,7 @@ describe('DashboardClient reset', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
 
@@ -1559,8 +1636,7 @@ describe('DashboardClient reset', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
 
@@ -1621,8 +1697,7 @@ describe('DashboardClient reset', () => {
   it('preserves the selected sale sort across a reset snapshot refresh', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(mockReadableDashboard());
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     const dateHeader = Array.from(
       document.querySelectorAll<HTMLElement>('.ant-table-thead th'),
     ).find((header) => header.textContent?.includes('Дата'));
@@ -1663,8 +1738,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
 
     await waitFor(() => {
@@ -1721,8 +1795,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
     await waitFor(() => {
       expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
@@ -1782,8 +1855,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(document.querySelectorAll('.ant-table-row-expand-icon')[0]);
     await waitFor(() => {
       expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
@@ -1821,8 +1893,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
     await waitFor(() => {
       expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
@@ -1877,8 +1948,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     const clickDetails = () => {
       const button = Array.from(document.querySelectorAll('button')).find(
         (item) => item.textContent?.trim() === 'Детали',
@@ -1925,8 +1995,7 @@ describe('DashboardClient single loading indicator', () => {
       return mockReadableDashboard()(input, init);
     });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    renderDashboard(initialData, '/operations');
     fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
     await waitFor(() => {
       expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
@@ -2055,6 +2124,35 @@ function renderInApp(ui: React.ReactElement) {
       <App>{ui}</App>
     </ConfigProvider>,
   );
+}
+
+function renderPageForPath(path: string) {
+  if (path === '/products') return <ProductsPage />;
+  if (path === '/marketplaces') return <MarketplacesPage />;
+  if (path === '/operations') return <OperationsPage />;
+  if (path === '/stock') return <StockPage />;
+  return <OverviewPage />;
+}
+
+function renderDashboard(initialData: InitialDashboardData, initialPath = '/') {
+  mockPathname = initialPath;
+  const tree = (path: string) => (
+    <ConfigProvider>
+      <App>
+        <DashboardProvider initialData={initialData}>
+          <AppShell>{renderPageForPath(path)}</AppShell>
+        </DashboardProvider>
+      </App>
+    </ConfigProvider>
+  );
+  const result = render(tree(initialPath));
+  return {
+    ...result,
+    navigate: (path: string) => {
+      mockPathname = path;
+      result.rerender(tree(path));
+    },
+  };
 }
 
 function renderSaleModal(
@@ -2375,8 +2473,7 @@ describe('DashboardClient reset fencing', () => {
         return mockReadableDashboard()(input, init);
       });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
     await waitFor(() => {
       expect(stockCalls).toBe(1);
@@ -2479,7 +2576,7 @@ describe('DashboardClient reset fencing', () => {
         return mockReadableDashboard()(input, init);
       });
 
-    renderInApp(<DashboardClient initialData={initialWithPeriod} />);
+    const { navigate } = renderDashboard(initialWithPeriod);
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
 
@@ -2495,7 +2592,7 @@ describe('DashboardClient reset fencing', () => {
     expect(screen.getByRole('button', { name: 'Добавить продажу' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Добавить поступление' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    navigate('/operations');
     expect(screen.getAllByText('OZ-001').length).toBeGreaterThan(0);
     const detailsButtons = Array.from(document.querySelectorAll('button')).filter(
       (button) => button.textContent?.trim() === 'Детали',
@@ -2558,8 +2655,7 @@ describe('DashboardClient reset fencing', () => {
         return mockReadableDashboard()(input, init);
       });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    renderDashboard(initialData, '/stock');
     const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
     const stockPicker = picker.closest('.ant-picker') as HTMLElement;
     fireEvent.mouseDown(stockPicker);
@@ -2825,9 +2921,7 @@ describe('DashboardClient stale view after committed sale', () => {
         );
       });
 
-    renderInApp(<DashboardClient initialData={initialData} />);
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Товары' }));
+    const { navigate } = renderDashboard(initialData, '/products');
     fireEvent.click(screen.getByLabelText('Открыть продажи товара «Товар А»'));
     expect(screen.getByText('Продажи товара «Товар А»')).toBeInTheDocument();
 
@@ -2858,7 +2952,7 @@ describe('DashboardClient stale view after committed sale', () => {
       screen.getByLabelText('Открыть продажи товара «Товар А»'),
     ).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    navigate('/operations');
     expect(screen.getAllByText('OZ-001').length).toBeGreaterThan(0);
     const detailsButtons = Array.from(document.querySelectorAll('button')).filter(
       (button) => button.textContent?.trim() === 'Детали',
