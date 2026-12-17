@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initDb, resetDb } from '@/lib/db';
-import { createTestDb } from './helpers';
+import { createTestDb } from '../helpers';
 
 describe('База данных и seed', () => {
   it('загружает seed и пересчитывает FIFO идемпотентно', () => {

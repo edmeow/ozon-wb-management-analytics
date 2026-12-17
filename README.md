@@ -57,7 +57,7 @@ PORT=3001 DB_PATH=data/demo.db npm start  # другой порт и отдел�
 
 ```bash
 npm run typecheck      # tsc --noEmit
-npm run test:run       # однократный прогон тестов (248 тестов, 4 файла)
+npm run test:run       # однократный прогон тестов (248 тестов, 17 файлов)
 npm run build          # production-сборка, не требует файла БД
 ```
 
@@ -661,7 +661,7 @@ ORDER BY
 ## Автотесты
 
 ```bash
-npm run test:run     # 248 тестов в 4 файлах (в локальном прогоне на Node 24 вывод чистый)
+npm run test:run     # 248 тестов в 17 файлах (в локальном прогоне на Node 24 вывод чистый)
 npm run typecheck    # проверка типов
 npm run build        # production-сборка
 ```
@@ -670,10 +670,23 @@ npm run build        # production-сборка
 
 | Файл | Что покрывает |
 |---|---|
-| `tests/accounting.test.ts` | FIFO через несколько партий; пересчёт при backdated-поступлении; отклонение продажи при недостатке остатка без частичных записей; метрики и фильтр периода; агрегация по товарам, площадкам и паритет с эталонным SQL; DTO поступлений и продаж; числовые лимиты и агрегатный предохранитель; граничные случаи маржинальности (tie, крупные значения, legacy-строки); Zod-схемы и классы ошибок |
-| `tests/api.test.ts` | Все Route Handlers: `force-dynamic` и заголовки `no-store`; эталонные ответы dashboard/products/marketplaces/receipts/sales/stock/details; фильтры и даты по умолчанию; 400 на неверные/несуществующие даты, `from > to`, неполную пару, лишние и повторяющиеся query-ключи, неверный `id`, лишние поля и нецелые значения; 404 `NOT_FOUND`; 422 `PRODUCT_NOT_FOUND` и `INSUFFICIENT_STOCK`; сценарий 6 (продажа → пересчёт → 422 → reset); повторный `POST /api/reset`, игнорирование тела и 500 с откатом при сбое seed |
-| `tests/db.test.ts` | Инициализация схемы и seed, идемпотентность, детерминированные `id`, `resetDb` |
-| `tests/components.test.tsx` | Форматирование рублей/процентов/дат; KPI-карточки с эталонными значениями и «—» при `margin_pct = null`; брендовая основа (логотип, Sidebar, Footer, тема и контраст); shell, маршруты и сохранение состояния провайдера; формы с точной строковой валидацией чисел; таблицы, сортировка, мультираскрытие, детализация и единый индикатор загрузки; сброс, остатки и ошибки API |
+| `tests/accounting/fifo.test.ts` | FIFO через несколько партий; пересчёт при backdated-поступлении; отклонение продажи при недостатке остатка без частичных записей; snapshot seed-данных; DTO создания продажи |
+| `tests/accounting/reports.test.ts` | Метрики и фильтр периода; агрегация по товарам и площадкам; паритет с эталонным `report.sql`; DTO поступлений и продаж; граничные случаи маржинальности (tie, крупные значения, legacy-строки) |
+| `tests/accounting/limits.test.ts` | Несуществующий товар без частичной записи; числовые лимиты и агрегатный предохранитель; переполнение generated-колонки |
+| `tests/validation/validation.test.ts` | Zod-схемы дат, периода, продажи, поступления и классы ошибок с сообщениями |
+| `tests/db/db.test.ts` | Инициализация схемы и seed, идемпотентность, детерминированные `id`, `resetDb` |
+| `tests/api/read.test.ts` | `force-dynamic`, `no-store` и эталонные ответы `GET /api/dashboard`, `products`, `marketplaces`, `receipts`, `sales`, `stock`, `snapshot`, `sales/:id/details`; фильтры и даты по умолчанию |
+| `tests/api/validation.test.ts` | 400 на неверные/несуществующие даты, `from > to`, неполную пару, лишние и повторяющиеся query-ключи для всех read-эндпоинтов |
+| `tests/api/http.test.ts` | Хелперы `lib/http`: JSON-ответы, `parseJsonBody`, маппинг ошибок в 400/404/422/500 |
+| `tests/api/write.test.ts` | `POST /api/sales` и `POST /api/receipts`: пересчёт FIFO и KPI, 404/422, валидация тел, лишние query-ключи, отсутствие частичных записей |
+| `tests/api/reset.test.ts` | `POST /api/reset`: восстановление seed, игнорирование тела, 500 с откатом при сбое seed |
+| `tests/components/overview.test.tsx` | Форматирование рублей/процентов/дат; KPI-карточки с эталонными значениями и «—» при `margin_pct = null`; обзорная страница и графики |
+| `tests/components/shell.test.tsx` | Брендовая основа (логотип, Sidebar, Footer, тема и контраст); AppHeader и русская локаль; shell, маршруты и сохранение состояния провайдера |
+| `tests/components/products.test.tsx` | ProductsTable: drawer продаж товара, блокировка при сбросе и stale-состоянии |
+| `tests/components/sales.test.tsx` | SalesTable и SaleDetailsDrawer: ленивая загрузка FIFO/расходов, кэш ошибок и stale-запросы |
+| `tests/components/stock.test.tsx` | StockTable и запросы остатков DatePicker/снимка: устаревшие ответы, ошибки, единый refresh |
+| `tests/components/dashboard.test.tsx` | DashboardClient: сброс данных, единый индикатор загрузки, fencing сброса и stale-представление после продажи |
+| `tests/components/forms.test.tsx` | SaleFormModal и ReceiptFormModal: валидация полей, повторное открытие, двойная отправка, русский десятичный разделитель, черновики при обновлении props |
 
 Ключевые сценарии: (1) FIFO через несколько партий, (2) пересчёт при backdated-поступлении, (3) отказ при недостатке остатка без частичной записи, (4) метрики и фильтр периода, (5) агрегация по товару/площадке и паритет с эталонным SQL, (6) API-сценарий добавления продажи, пересчёта, ошибки 422 и сброса.
 
@@ -748,7 +761,7 @@ README описывает подготовку к деплою; публичны
 │   └── types.ts                    # DTO и типы
 ├── public/                         # expim-logo.jpg (аватар канала), expim-mark.svg (векторная марка)
 ├── data/seed.json                  # демо-данные (data/app.db создаётся в runtime и не коммитится)
-├── tests/                          # accounting, api, db, components + helpers
+├── tests/                          # домены: accounting/, api/, components/, db/, validation/ + helpers
 ├── next.config.ts                  # serverExternalPackages: ['better-sqlite3']
 ├── vitest.config.ts, tsconfig.json
 ├── package.json, package-lock.json, .node-version, .gitignore
