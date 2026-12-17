@@ -17,7 +17,9 @@ const captionStyle: CSSProperties = {
 
 export function KpiCards({ dashboard }: KpiCardsProps) {
   const profitColor = dashboard.profit_kop >= 0 ? '#3f8600' : '#cf1322';
-  const stockCaption = `на ${formatDate(dashboard.stock.as_of)}`;
+  const stockCaption = dashboard.stock.as_of
+    ? `на ${formatDate(dashboard.stock.as_of)}`
+    : '—';
 
   return (
     <Row gutter={[16, 16]}>

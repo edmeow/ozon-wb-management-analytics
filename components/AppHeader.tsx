@@ -3,7 +3,12 @@
 import { DatePicker, Layout, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
+import 'dayjs/locale/ru';
 import type { Period } from '@/lib/types';
+
+// App Router: initialize Day.js Russian locale in a client module so the
+// browser calendar (months/weekdays) uses Russian, not only Ant Design labels.
+dayjs.locale('ru');
 
 const { RangePicker } = DatePicker;
 

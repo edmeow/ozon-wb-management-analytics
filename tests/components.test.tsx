@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import dayjs from 'dayjs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { AppHeader } from '@/components/AppHeader';
 import { KpiCards } from '@/components/KpiCards';
+import { OverviewTab } from '@/components/OverviewTab';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
-import type { DashboardResponse } from '@/lib/types';
+import type {
+  DashboardResponse,
+  MarketplaceReportItem,
+  ProductReportItem,
+} from '@/lib/types';
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -100,5 +107,137 @@ describe('KpiCards', () => {
 
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.queryByText('23,33%')).not.toBeInTheDocument();
+  });
+
+  it('shows a standalone dash for a missing stock date', () => {
+    render(
+      <KpiCards
+        dashboard={{
+          ...dashboard,
+          stock: { as_of: null, quantity: 0, value_kop: 0 },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('на —')).not.toBeInTheDocument();
+  });
+});
+
+const products: ProductReportItem[] = [
+  {
+    product_id: 1,
+    internal_sku: 'A',
+    name: 'Товар А',
+    quantity_sold: 3,
+    revenue_kop: 450000,
+    cost_kop: 280000,
+    expenses_kop: 85000,
+    profit_kop: 85000,
+    margin_pct: 18.89,
+    stock_quantity: 1,
+    stock_value_kop: 100000,
+  },
+  {
+    product_id: 2,
+    internal_sku: 'B',
+    name: 'Товар Б',
+    quantity_sold: 2,
+    revenue_kop: 240000,
+    cost_kop: 120000,
+    expenses_kop: 44000,
+    profit_kop: 76000,
+    margin_pct: 31.67,
+    stock_quantity: 3,
+    stock_value_kop: 180000,
+  },
+];
+
+const marketplaces: MarketplaceReportItem[] = [
+  {
+    marketplace: 'ozon',
+    revenue_kop: 540000,
+    cost_kop: 300000,
+    expenses_kop: 99000,
+    profit_kop: 141000,
+    margin_pct: 26.11,
+  },
+  {
+    marketplace: 'wb',
+    revenue_kop: 150000,
+    cost_kop: 100000,
+    expenses_kop: 30000,
+    profit_kop: 20000,
+    margin_pct: 13.33,
+  },
+];
+
+describe('AppHeader locale', () => {
+  it('initializes the Day.js Russian locale in the client module', () => {
+    render(
+      <AppHeader
+        period={{ from: '2025-12-01', to: '2025-12-07' }}
+        loading={false}
+        onPeriodChange={() => {}}
+      />,
+    );
+
+    expect(dayjs.locale()).toBe('ru');
+    expect(dayjs('2025-12-01').format('MMMM')).toBe('декабрь');
+  });
+});
+
+describe('OverviewTab', () => {
+  it('plots signed profit bars alongside the marketplace revenue donut', () => {
+    render(<OverviewTab products={products} marketplaces={marketplaces} />);
+
+    expect(
+      screen.getByRole('img', { name: 'Доля выручки по маркетплейсам' }),
+    ).toBeInTheDocument();
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const bars = within(chart).getAllByTestId('marketplace-profit-bar');
+    expect(bars).toHaveLength(2);
+    expect(bars.every((bar) => bar.getAttribute('fill') === '#52c41a')).toBe(true);
+    expect(within(chart).getByText('1 410,00 ₽')).toBeInTheDocument();
+    expect(within(chart).getByText('200,00 ₽')).toBeInTheDocument();
+  });
+
+  it('renders a negative profit bar in red with its signed value', () => {
+    render(
+      <OverviewTab
+        products={products}
+        marketplaces={[
+          { ...marketplaces[0], profit_kop: -20000 },
+          marketplaces[1],
+        ]}
+      />,
+    );
+
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const bars = within(chart).getAllByTestId('marketplace-profit-bar');
+    expect(bars[0]).toHaveAttribute('fill', '#cf1322');
+    expect(bars[1]).toHaveAttribute('fill', '#52c41a');
+    expect(within(chart).getByText('-200,00 ₽')).toBeInTheDocument();
+  });
+
+  it('shows an empty state when there is no revenue', () => {
+    render(
+      <OverviewTab
+        products={[]}
+        marketplaces={[
+          {
+            marketplace: 'ozon',
+            revenue_kop: 0,
+            cost_kop: 0,
+            expenses_kop: 0,
+            profit_kop: 0,
+            margin_pct: null,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Нет данных за выбранный период')).toBeInTheDocument();
+    expect(screen.queryByTestId('marketplace-profit-chart')).not.toBeInTheDocument();
   });
 });

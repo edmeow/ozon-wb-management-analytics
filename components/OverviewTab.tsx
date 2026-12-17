@@ -167,6 +167,9 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
         </text>
       </svg>
       <div style={{ flex: '1 1 200px', minWidth: 180 }}>
+        <div style={{ fontSize: 12, color: '#595959', marginBottom: 4 }}>
+          Доля выручки
+        </div>
         {marketplaces.map((item, index) => {
           const share = totalRevenue > 0 ? (item.revenue_kop / totalRevenue) * 100 : 0;
           const label = item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries';
@@ -205,7 +208,102 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
           );
         })}
       </div>
+      <div style={{ flex: '1 1 100%', minWidth: 0 }}>
+        <div style={{ fontSize: 12, color: '#595959', marginBottom: 4 }}>
+          Прибыль по площадкам
+        </div>
+        <MarketplaceProfitChart marketplaces={marketplaces} />
+      </div>
     </div>
+  );
+}
+
+function MarketplaceLabel(marketplace: MarketplaceReportItem['marketplace']): string {
+  return marketplace === 'ozon' ? 'Ozon' : 'Wildberries';
+}
+
+function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceReportItem[] }) {
+  const width = 440;
+  const labelWidth = 92;
+  const barAreaWidth = 236;
+  const valueX = 344;
+  const rowHeight = 34;
+  const barHeight = 18;
+  const paddingTop = 10;
+  const paddingBottom = 10;
+  const height = paddingTop + paddingBottom + marketplaces.length * rowHeight;
+
+  const maxPos = Math.max(
+    0,
+    ...marketplaces.map((item) => (item.profit_kop > 0 ? item.profit_kop : 0)),
+  );
+  const maxNeg = Math.max(
+    0,
+    ...marketplaces.map((item) => (item.profit_kop < 0 ? -item.profit_kop : 0)),
+  );
+  const totalRange = maxPos + maxNeg;
+  const zeroX = labelWidth + (totalRange > 0 ? (maxPos / totalRange) * barAreaWidth : 0);
+  const scale = totalRange > 0 ? barAreaWidth / totalRange : 0;
+
+  return (
+    <svg
+      role="img"
+      aria-label="Прибыль по маркетплейсам"
+      data-testid="marketplace-profit-chart"
+      viewBox={`0 0 ${width} ${height}`}
+      style={{ width: '100%', height: 'auto', display: 'block' }}
+    >
+      <line
+        x1={zeroX}
+        x2={zeroX}
+        y1={paddingTop}
+        y2={height - paddingBottom}
+        stroke="#d9d9d9"
+        strokeWidth={1}
+      />
+      {marketplaces.map((item, index) => {
+        const rowY = paddingTop + index * rowHeight;
+        const barY = rowY + (rowHeight - barHeight) / 2;
+        const isPositive = item.profit_kop >= 0;
+        const barLength = Math.abs(item.profit_kop) * scale;
+        const barX = isPositive ? zeroX : zeroX - barLength;
+        const fill = isPositive ? PROFIT_COLOR : LOSS_COLOR;
+        const label = MarketplaceLabel(item.marketplace);
+
+        return (
+          <g key={item.marketplace}>
+            <text
+              x={0}
+              y={rowY + rowHeight / 2 + 4}
+              fontSize={12}
+              fill="#595959"
+            >
+              {label}
+            </text>
+            <rect
+              data-testid="marketplace-profit-bar"
+              data-marketplace={item.marketplace}
+              x={barX}
+              y={barY}
+              width={barLength}
+              height={barHeight}
+              fill={fill}
+              rx={2}
+            >
+              <title>{`${label}: прибыль ${formatRub(item.profit_kop)}`}</title>
+            </rect>
+            <text
+              x={valueX}
+              y={rowY + rowHeight / 2 + 4}
+              fontSize={12}
+              fill={fill}
+            >
+              {formatRub(item.profit_kop)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -244,7 +342,7 @@ export function OverviewTab({ products, marketplaces }: OverviewTabProps) {
         </Card>
       </Col>
       <Col xs={24} xl={12}>
-        <Card title="Доля выручки по маркетплейсам">
+        <Card title="Выручка и прибыль по маркетплейсам">
           <MarketplacesChart marketplaces={marketplaces} />
         </Card>
       </Col>
