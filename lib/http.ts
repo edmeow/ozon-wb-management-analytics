@@ -37,16 +37,16 @@ export function errorResponse(
 export function queryToObject(
   searchParams: URLSearchParams,
 ): Record<string, string> {
-  const query: Record<string, string> = {};
+  const entries = new Map<string, string>();
   for (const [key, value] of searchParams.entries()) {
-    if (Object.prototype.hasOwnProperty.call(query, key)) {
+    if (entries.has(key)) {
       throw new ValidationError([
         { path: key, message: 'Параметр не должен повторяться' },
       ]);
     }
-    query[key] = value;
+    entries.set(key, value);
   }
-  return query;
+  return Object.fromEntries(entries);
 }
 
 export async function parseJsonBody<T>(

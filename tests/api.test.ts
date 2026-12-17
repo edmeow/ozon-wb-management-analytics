@@ -510,6 +510,42 @@ describe('GET /api/sales/:id/details', () => {
       ]),
     );
   });
+
+  it('rejects a single __proto__ query key on details', async () => {
+    const res = await saleDetailsRoute.GET(
+      get('/api/sales/1/details?__proto__=x'),
+      { params: Promise.resolve({ id: '1' }) },
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    const details = body.error.details as Array<{ path: string; message: string }>;
+    expect(details.length).toBeGreaterThan(0);
+    expect(
+      details.some(
+        (detail) =>
+          detail.path === '__proto__' || detail.message.includes('__proto__'),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects repeated __proto__ query keys on details', async () => {
+    const res = await saleDetailsRoute.GET(
+      get('/api/sales/1/details?__proto__=a&__proto__=b'),
+      { params: Promise.resolve({ id: '1' }) },
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: '__proto__',
+          message: 'Параметр не должен повторяться',
+        }),
+      ]),
+    );
+  });
 });
 
 describe('query and path validation', () => {
@@ -628,6 +664,62 @@ describe('query and path validation', () => {
         }),
       ]),
     );
+  });
+
+  it.each(endpoints)(
+    '$name rejects repeated __proto__ query keys with 400 VALIDATION_ERROR',
+    async ({ handler, path }) => {
+      const res = await handler(get(`${path}?__proto__=a&__proto__=b`));
+      expect(res.status).toBe(400);
+      const body = await json<ApiErrorBody>(res);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(body.error.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: '__proto__',
+            message: 'Параметр не должен повторяться',
+          }),
+        ]),
+      );
+    },
+  );
+
+  it.each(endpoints)(
+    '$name rejects a single __proto__ query key as an extra field',
+    async ({ handler, path }) => {
+      const res = await handler(get(`${path}?__proto__=x`));
+      expect(res.status).toBe(400);
+      const body = await json<ApiErrorBody>(res);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(Array.isArray(body.error.details)).toBe(true);
+      expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
+    },
+  );
+
+  it('stock rejects repeated __proto__ query keys', async () => {
+    const res = await stockRoute.GET(
+      get('/api/stock?__proto__=a&__proto__=b'),
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: '__proto__',
+          message: 'Параметр не должен повторяться',
+        }),
+      ]),
+    );
+  });
+
+  it('stock rejects a single __proto__ query key as an extra field', async () => {
+    const res = await stockRoute.GET(get('/api/stock?__proto__=x'));
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(Array.isArray(body.error.details)).toBe(true);
+    expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
   });
 
   it('stock rejects an invalid calendar date', async () => {
