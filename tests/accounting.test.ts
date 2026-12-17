@@ -1,0 +1,829 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createReceipt,
+  createSale,
+  getDashboard,
+  getMarketplacesReport,
+  getProductsReport,
+  getSaleDetails,
+  getSales,
+  getReceipts,
+  getStock,
+} from '@/lib/accounting';
+import {
+  InsufficientStockError,
+  NotFoundError,
+  ProductNotFoundError,
+  ValidationError,
+  createReceiptSchema,
+  createSaleSchema,
+  dateQuerySchema,
+  isoDateSchema,
+  periodQuerySchema,
+  saleIdParamSchema,
+} from '@/lib/validation';
+import { createTestDb } from './helpers';
+
+function getSaleAllocations(db: Database.Database, saleId: number) {
+  return db
+    .prepare(
+      `
+      SELECT fa.stock_lot_id, fa.quantity, fa.unit_cost_kop, fa.cost_kop
+      FROM fifo_allocations fa
+      JOIN sale_lines sl ON sl.id = fa.sale_line_id
+      WHERE sl.sale_id = ?
+      ORDER BY fa.id ASC
+      `,
+    )
+    .all(saleId);
+}
+
+function getCounts(db: Database.Database) {
+  const count = (table: string): number =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  return {
+    sales: count('sales'),
+    sale_lines: count('sale_lines'),
+    expenses: count('expenses'),
+    fifo_allocations: count('fifo_allocations'),
+  };
+}
+
+function catchError(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('Ожидалось исключение, но его не произошло');
+}
+
+describe('accounting', () => {
+  let db: Database.Database;
+
+  beforeEach(() => {
+    db = createTestDb();
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  it('сценарий 1: FIFO через несколько партий и остатки на 07.12', () => {
+    expect(getSaleAllocations(db, 1)).toEqual([
+      { stock_lot_id: 1, quantity: 1, unit_cost_kop: 80000, cost_kop: 80000 },
+      { stock_lot_id: 2, quantity: 1, unit_cost_kop: 100000, cost_kop: 100000 },
+    ]);
+    expect(getSaleAllocations(db, 2)).toEqual([
+      { stock_lot_id: 2, quantity: 1, unit_cost_kop: 100000, cost_kop: 100000 },
+    ]);
+    expect(getSaleAllocations(db, 3)).toEqual([
+      { stock_lot_id: 3, quantity: 2, unit_cost_kop: 60000, cost_kop: 120000 },
+    ]);
+
+    const stock = getStock(db, '2025-12-07');
+    expect(stock).toEqual({
+      date: '2025-12-07',
+      items: [
+        {
+          product_id: 1,
+          internal_sku: 'A',
+          product_name: 'Товар А',
+          lot_id: 1,
+          lot_date: '2025-12-01',
+          quantity_received: 1,
+          quantity_used: 1,
+          quantity_remaining: 0,
+          unit_cost_kop: 80000,
+          value_kop: 0,
+        },
+        {
+          product_id: 1,
+          internal_sku: 'A',
+          product_name: 'Товар А',
+          lot_id: 2,
+          lot_date: '2025-12-03',
+          quantity_received: 3,
+          quantity_used: 2,
+          quantity_remaining: 1,
+          unit_cost_kop: 100000,
+          value_kop: 100000,
+        },
+        {
+          product_id: 2,
+          internal_sku: 'B',
+          product_name: 'Товар Б',
+          lot_id: 3,
+          lot_date: '2025-12-04',
+          quantity_received: 5,
+          quantity_used: 2,
+          quantity_remaining: 3,
+          unit_cost_kop: 60000,
+          value_kop: 180000,
+        },
+      ],
+      totals: { quantity_remaining: 4, value_kop: 280000 },
+    });
+
+    const details = getSaleDetails(db, 1);
+    expect(details).not.toBeNull();
+    expect(details!.allocations).toHaveLength(2);
+    expect(details!.expenses.total_kop).toBe(55000);
+    expect(details!.totals).toEqual({
+      cost_kop: 180000,
+      profit_kop: 65000,
+      margin_pct: 21.67,
+    });
+  });
+
+  it('сценарий 2: backdated-поступление 02.12 пересчитывает FIFO и метрики', () => {
+    const created = createReceipt(db, {
+      receipt_number: 'П-004',
+      supplier: 'Поставщик 2',
+      occurred_at: '2025-12-02',
+      product_id: 1,
+      quantity: 1,
+      unit_cost_kop: 90000,
+    });
+    expect(created.recalculated).toBe(true);
+    expect(created.receipt.occurred_at).toBe('2025-12-02');
+    expect(created.lot).toMatchObject({
+      product_id: 1,
+      lot_date: '2025-12-02',
+      quantity_received: 1,
+      unit_cost_kop: 90000,
+    });
+    const newLotId = created.lot.id;
+
+    expect(getSaleAllocations(db, 1)).toEqual([
+      { stock_lot_id: 1, quantity: 1, unit_cost_kop: 80000, cost_kop: 80000 },
+      {
+        stock_lot_id: newLotId,
+        quantity: 1,
+        unit_cost_kop: 90000,
+        cost_kop: 90000,
+      },
+    ]);
+    expect(getSaleAllocations(db, 2)).toEqual([
+      { stock_lot_id: 2, quantity: 1, unit_cost_kop: 100000, cost_kop: 100000 },
+    ]);
+    expect(getSaleAllocations(db, 3)).toEqual([
+      { stock_lot_id: 3, quantity: 2, unit_cost_kop: 60000, cost_kop: 120000 },
+    ]);
+    expect(
+      db.prepare('SELECT COUNT(*) AS n FROM fifo_allocations').get(),
+    ).toEqual({ n: 4 });
+
+    const products = getProductsReport(db, '2025-12-01', '2025-12-07');
+    const productA = products.items.find((item) => item.product_id === 1)!;
+    expect(productA.cost_kop).toBe(270000);
+    expect(productA.profit_kop).toBe(95000);
+    expect(productA.stock_quantity).toBe(2);
+    expect(productA.stock_value_kop).toBe(200000);
+
+    const stock = getStock(db, '2025-12-07');
+    const lot2 = stock.items.find((item) => item.lot_id === 2)!;
+    expect(lot2.quantity_remaining).toBe(2);
+    expect(lot2.value_kop).toBe(200000);
+  });
+
+  it('сценарий 3: продажа при недостатке остатка отклоняется без частичной записи', () => {
+    const initialCounts = getCounts(db);
+    expect(initialCounts).toEqual({
+      sales: 3,
+      sale_lines: 3,
+      expenses: 3,
+      fifo_allocations: 4,
+    });
+    const initialDashboard = getDashboard(db);
+
+    const futureError = catchError(() =>
+      createSale(db, {
+        marketplace: 'ozon',
+        sale_number: 'OZ-003',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 2,
+        unit_price_kop: 150000,
+      }),
+    );
+    expect(futureError).toBeInstanceOf(InsufficientStockError);
+    expect(futureError).toMatchObject({
+      productId: 1,
+      productName: 'Товар А',
+      date: '2025-12-08',
+      required: 2,
+      available: 1,
+    });
+    expect((futureError as Error).message).toBe(
+      'Недостаточно остатка товара «Товар А» на 2025-12-08: требуется 2 шт, доступно 1 шт',
+    );
+    expect(getCounts(db)).toEqual(initialCounts);
+    expect(getDashboard(db)).toEqual(initialDashboard);
+
+    const pastError = catchError(() =>
+      createSale(db, {
+        marketplace: 'ozon',
+        sale_number: 'OZ-004',
+        occurred_at: '2025-12-02',
+        product_id: 1,
+        quantity: 2,
+        unit_price_kop: 150000,
+      }),
+    );
+    expect(pastError).toBeInstanceOf(InsufficientStockError);
+    expect(pastError).toMatchObject({
+      productId: 1,
+      productName: 'Товар А',
+      date: '2025-12-02',
+      required: 2,
+      available: 1,
+    });
+    expect(getCounts(db)).toEqual(initialCounts);
+    expect(getDashboard(db)).toEqual(initialDashboard);
+  });
+
+  it('сценарий 4: метрики и фильтр периода', () => {
+    const full = getDashboard(db, '2025-12-01', '2025-12-07');
+    expect(full).toEqual({
+      period: { from: '2025-12-01', to: '2025-12-07' },
+      revenue_kop: 690000,
+      cost_kop: 400000,
+      expenses_kop: 129000,
+      expenses_breakdown: {
+        commission_kop: 69000,
+        logistics_kop: 27000,
+        advertising_kop: 33000,
+      },
+      profit_kop: 161000,
+      margin_pct: 23.33,
+      stock: { as_of: '2025-12-07', quantity: 4, value_kop: 280000 },
+    });
+
+    const twoDays = getDashboard(db, '2025-12-05', '2025-12-06');
+    expect(twoDays).toMatchObject({
+      period: { from: '2025-12-05', to: '2025-12-06' },
+      revenue_kop: 450000,
+      cost_kop: 280000,
+      expenses_kop: 85000,
+      profit_kop: 85000,
+      margin_pct: 18.89,
+    });
+    expect(twoDays.stock).toEqual({
+      as_of: '2025-12-06',
+      quantity: 6,
+      value_kop: 400000,
+    });
+
+    const oneDay = getDashboard(db, '2025-12-05', '2025-12-05');
+    expect(oneDay).toMatchObject({
+      period: { from: '2025-12-05', to: '2025-12-05' },
+      revenue_kop: 300000,
+      cost_kop: 180000,
+      expenses_kop: 55000,
+      profit_kop: 65000,
+      margin_pct: 21.67,
+    });
+    expect(oneDay.stock).toEqual({
+      as_of: '2025-12-05',
+      quantity: 7,
+      value_kop: 500000,
+    });
+
+    const noSales = getDashboard(db, '2025-12-01', '2025-12-02');
+    expect(noSales).toEqual({
+      period: { from: '2025-12-01', to: '2025-12-02' },
+      revenue_kop: 0,
+      cost_kop: 0,
+      expenses_kop: 0,
+      expenses_breakdown: {
+        commission_kop: 0,
+        logistics_kop: 0,
+        advertising_kop: 0,
+      },
+      profit_kop: 0,
+      margin_pct: null,
+      stock: { as_of: '2025-12-02', quantity: 1, value_kop: 80000 },
+    });
+
+    const defaultPeriod = getDashboard(db);
+    expect(defaultPeriod.period).toEqual({
+      from: '2025-12-01',
+      to: '2025-12-07',
+    });
+    expect(defaultPeriod).toEqual(full);
+
+    expect(getStock(db).date).toBe('2025-12-07');
+  });
+
+  it('сценарий 4 (дополнительно): пустая БД даёт null-период и нулевые показатели', () => {
+    db.exec(`
+      DELETE FROM fifo_allocations;
+      DELETE FROM expenses;
+      DELETE FROM sale_lines;
+      DELETE FROM sales;
+      DELETE FROM stock_lots;
+      DELETE FROM receipts;
+      DELETE FROM products;
+    `);
+
+    expect(getDashboard(db)).toEqual({
+      period: { from: null, to: null },
+      revenue_kop: 0,
+      cost_kop: 0,
+      expenses_kop: 0,
+      expenses_breakdown: {
+        commission_kop: 0,
+        logistics_kop: 0,
+        advertising_kop: 0,
+      },
+      profit_kop: 0,
+      margin_pct: null,
+      stock: { as_of: null, quantity: 0, value_kop: 0 },
+    });
+    expect(getStock(db)).toEqual({
+      date: null,
+      items: [],
+      totals: { quantity_remaining: 0, value_kop: 0 },
+    });
+    expect(getProductsReport(db)).toEqual({
+      period: { from: null, to: null },
+      items: [],
+    });
+    expect(getMarketplacesReport(db)).toEqual({
+      period: { from: null, to: null },
+      items: [],
+    });
+  });
+
+  it('сценарий 5: агрегация по товарам, площадкам и эталонный SQL', () => {
+    const products = getProductsReport(db, '2025-12-01', '2025-12-07');
+    expect(products).toEqual({
+      period: { from: '2025-12-01', to: '2025-12-07' },
+      items: [
+        {
+          product_id: 1,
+          internal_sku: 'A',
+          name: 'Товар А',
+          quantity_sold: 3,
+          revenue_kop: 450000,
+          cost_kop: 280000,
+          expenses_kop: 85000,
+          profit_kop: 85000,
+          margin_pct: 18.89,
+          stock_quantity: 1,
+          stock_value_kop: 100000,
+        },
+        {
+          product_id: 2,
+          internal_sku: 'B',
+          name: 'Товар Б',
+          quantity_sold: 2,
+          revenue_kop: 240000,
+          cost_kop: 120000,
+          expenses_kop: 44000,
+          profit_kop: 76000,
+          margin_pct: 31.67,
+          stock_quantity: 3,
+          stock_value_kop: 180000,
+        },
+      ],
+    });
+
+    const marketplaces = getMarketplacesReport(db, '2025-12-01', '2025-12-07');
+    expect(marketplaces).toEqual({
+      period: { from: '2025-12-01', to: '2025-12-07' },
+      items: [
+        {
+          marketplace: 'ozon',
+          revenue_kop: 540000,
+          cost_kop: 300000,
+          expenses_kop: 99000,
+          profit_kop: 141000,
+          margin_pct: 26.11,
+        },
+        {
+          marketplace: 'wb',
+          revenue_kop: 150000,
+          cost_kop: 100000,
+          expenses_kop: 30000,
+          profit_kop: 20000,
+          margin_pct: 13.33,
+        },
+      ],
+    });
+
+    const dashboard = getDashboard(db, '2025-12-01', '2025-12-07');
+    const productTotals = products.items.reduce(
+      (acc, item) => ({
+        revenue_kop: acc.revenue_kop + item.revenue_kop,
+        cost_kop: acc.cost_kop + item.cost_kop,
+        expenses_kop: acc.expenses_kop + item.expenses_kop,
+        profit_kop: acc.profit_kop + item.profit_kop,
+      }),
+      { revenue_kop: 0, cost_kop: 0, expenses_kop: 0, profit_kop: 0 },
+    );
+    const marketplaceTotals = marketplaces.items.reduce(
+      (acc, item) => ({
+        revenue_kop: acc.revenue_kop + item.revenue_kop,
+        cost_kop: acc.cost_kop + item.cost_kop,
+        expenses_kop: acc.expenses_kop + item.expenses_kop,
+        profit_kop: acc.profit_kop + item.profit_kop,
+      }),
+      { revenue_kop: 0, cost_kop: 0, expenses_kop: 0, profit_kop: 0 },
+    );
+    const dashboardTotals = {
+      revenue_kop: dashboard.revenue_kop,
+      cost_kop: dashboard.cost_kop,
+      expenses_kop: dashboard.expenses_kop,
+      profit_kop: dashboard.profit_kop,
+    };
+    expect(productTotals).toEqual(dashboardTotals);
+    expect(marketplaceTotals).toEqual(dashboardTotals);
+
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), 'lib', 'report.sql'),
+      'utf8',
+    );
+    expect(sql).toContain('-- sqlite-report');
+    const rows = db.prepare(sql).all('2025-12-01', '2025-12-07');
+    expect(rows).toEqual([
+      {
+        dimension: 'product',
+        product_id: 1,
+        name: 'Товар А',
+        revenue_kop: 450000,
+        cost_kop: 280000,
+        expense_kop: 85000,
+        profit_kop: 85000,
+        margin_pct: 18.89,
+      },
+      {
+        dimension: 'product',
+        product_id: 2,
+        name: 'Товар Б',
+        revenue_kop: 240000,
+        cost_kop: 120000,
+        expense_kop: 44000,
+        profit_kop: 76000,
+        margin_pct: 31.67,
+      },
+      {
+        dimension: 'marketplace',
+        product_id: null,
+        name: 'ozon',
+        revenue_kop: 540000,
+        cost_kop: 300000,
+        expense_kop: 99000,
+        profit_kop: 141000,
+        margin_pct: 26.11,
+      },
+      {
+        dimension: 'marketplace',
+        product_id: null,
+        name: 'wb',
+        revenue_kop: 150000,
+        cost_kop: 100000,
+        expense_kop: 30000,
+        profit_kop: 20000,
+        margin_pct: 13.33,
+      },
+    ]);
+  });
+
+  it('getReceipts и getSales возвращают DTO с фильтром и сортировкой', () => {
+    const receipts = getReceipts(db);
+    expect(receipts.items.map((item) => item.id)).toEqual([3, 2, 1]);
+    expect(receipts.items[0]).toEqual({
+      id: 3,
+      receipt_number: 'П-003',
+      supplier: 'Поставщик 2',
+      occurred_at: '2025-12-04',
+      product_id: 2,
+      product_name: 'Товар Б',
+      lot_id: 3,
+      lot_date: '2025-12-04',
+      quantity: 5,
+      unit_cost_kop: 60000,
+      total_cost_kop: 300000,
+    });
+    expect(
+      getReceipts(db, '2025-12-02', '2025-12-03').items.map((item) => item.id),
+    ).toEqual([2]);
+
+    const sales = getSales(db);
+    expect(sales.items.map((item) => item.id)).toEqual([3, 2, 1]);
+    expect(sales.items[2]).toEqual({
+      id: 1,
+      marketplace: 'ozon',
+      sale_number: 'OZ-001',
+      occurred_at: '2025-12-05',
+      sale_line_id: 1,
+      product_id: 1,
+      product_name: 'Товар А',
+      quantity: 2,
+      unit_price_kop: 150000,
+      revenue_kop: 300000,
+      cost_kop: 180000,
+      expenses_kop: 55000,
+      profit_kop: 65000,
+      margin_pct: 21.67,
+    });
+    expect(
+      getSales(db, '2025-12-06', '2025-12-07').items.map((item) => item.id),
+    ).toEqual([3, 2]);
+
+    expect(getSaleDetails(db, 999)).toBeNull();
+  });
+
+  it('createReceipt и createSale отклоняют несуществующий товар без частичной записи', () => {
+    const initialCounts = getCounts(db);
+
+    const receiptError = catchError(() =>
+      createReceipt(db, {
+        occurred_at: '2025-12-08',
+        product_id: 99,
+        quantity: 1,
+        unit_cost_kop: 100,
+      }),
+    );
+    expect(receiptError).toBeInstanceOf(ProductNotFoundError);
+    expect(receiptError).toMatchObject({ productId: 99 });
+    expect((receiptError as Error).message).toBe('Товар с id 99 не найден');
+
+    const saleError = catchError(() =>
+      createSale(db, {
+        marketplace: 'ozon',
+        occurred_at: '2025-12-08',
+        product_id: 99,
+        quantity: 1,
+        unit_price_kop: 100,
+      }),
+    );
+    expect(saleError).toBeInstanceOf(ProductNotFoundError);
+    expect(saleError).toMatchObject({ productId: 99 });
+
+    expect(getCounts(db)).toEqual(initialCounts);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM receipts').get()).toEqual({ n: 3 });
+  });
+
+  it('createSale возвращает DTO 9.10 и пересчитывает FIFO', () => {
+    const created = createSale(db, {
+      marketplace: 'wb',
+      sale_number: 'WB-002',
+      occurred_at: '2025-12-08',
+      product_id: 2,
+      quantity: 1,
+      unit_price_kop: 120000,
+      expenses: {
+        commission_kop: 12000,
+        logistics_kop: 5000,
+        advertising_kop: 3000,
+      },
+    });
+
+    expect(created.recalculated).toBe(true);
+    expect(created.expenses).toEqual({
+      commission_kop: 12000,
+      logistics_kop: 5000,
+      advertising_kop: 3000,
+      total_kop: 20000,
+    });
+    expect(created.allocations).toHaveLength(1);
+    expect(created.allocations[0]).toMatchObject({
+      stock_lot_id: 3,
+      lot_date: '2025-12-04',
+      quantity: 1,
+      unit_cost_kop: 60000,
+      cost_kop: 60000,
+    });
+    expect(created.totals).toEqual({
+      revenue_kop: 120000,
+      cost_kop: 60000,
+      expenses_kop: 20000,
+      profit_kop: 40000,
+      margin_pct: 33.33,
+    });
+  });
+});
+
+describe('validation', () => {
+  it('isoDateSchema проверяет формат и календарную дату', () => {
+    expect(isoDateSchema.parse('2025-12-01')).toBe('2025-12-01');
+    expect(isoDateSchema.parse('2024-02-29')).toBe('2024-02-29');
+    expect(isoDateSchema.safeParse('2025-02-30').success).toBe(false);
+    expect(isoDateSchema.safeParse('2025-13-01').success).toBe(false);
+    expect(isoDateSchema.safeParse('2025-1-1').success).toBe(false);
+    expect(isoDateSchema.safeParse('2025-12-01T00:00:00Z').success).toBe(false);
+  });
+
+  it('periodQuerySchema требует пару дат, from <= to и запрещает лишние поля', () => {
+    expect(periodQuerySchema.parse({})).toEqual({});
+    expect(
+      periodQuerySchema.parse({ from: '2025-12-01', to: '2025-12-07' }),
+    ).toEqual({ from: '2025-12-01', to: '2025-12-07' });
+    expect(
+      periodQuerySchema.safeParse({ from: '2025-12-01' }).success,
+    ).toBe(false);
+    expect(periodQuerySchema.safeParse({ to: '2025-12-07' }).success).toBe(
+      false,
+    );
+    expect(
+      periodQuerySchema.safeParse({ from: '2025-12-08', to: '2025-12-07' })
+        .success,
+    ).toBe(false);
+    expect(
+      periodQuerySchema.safeParse({
+        from: '2025-12-01',
+        to: '2025-12-07',
+        extra: 'x',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('dateQuerySchema допускает только date', () => {
+    expect(dateQuerySchema.parse({})).toEqual({});
+    expect(dateQuerySchema.parse({ date: '2025-12-07' })).toEqual({
+      date: '2025-12-07',
+    });
+    expect(
+      dateQuerySchema.safeParse({ date: '2025-12-07', from: '2025-12-01' })
+        .success,
+    ).toBe(false);
+    expect(dateQuerySchema.safeParse({ date: '2025-02-30' }).success).toBe(
+      false,
+    );
+  });
+
+  it('saleIdParamSchema принимает только положительное целое без ведущих нулей', () => {
+    expect(saleIdParamSchema.parse('1')).toBe(1);
+    expect(saleIdParamSchema.parse('42')).toBe(42);
+    expect(saleIdParamSchema.safeParse('0').success).toBe(false);
+    expect(saleIdParamSchema.safeParse('01').success).toBe(false);
+    expect(saleIdParamSchema.safeParse('-1').success).toBe(false);
+    expect(saleIdParamSchema.safeParse('1.5').success).toBe(false);
+    expect(saleIdParamSchema.safeParse('abc').success).toBe(false);
+  });
+
+  it('createReceiptSchema: trim, strict, целые деньги и количества', () => {
+    const parsed = createReceiptSchema.parse({
+      receipt_number: '  П-004  ',
+      supplier: '  Поставщик 2  ',
+      occurred_at: '2025-12-08',
+      product_id: 1,
+      quantity: 2,
+      unit_cost_kop: 110000,
+    });
+    expect(parsed.receipt_number).toBe('П-004');
+    expect(parsed.supplier).toBe('Поставщик 2');
+    expect(createReceiptSchema.safeParse({}).success).toBe(false);
+    expect(
+      createReceiptSchema.safeParse({
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 2,
+        unit_cost_kop: 110000,
+        extra: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      createReceiptSchema.safeParse({
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1.5,
+        unit_cost_kop: 110000,
+      }).success,
+    ).toBe(false);
+    expect(
+      createReceiptSchema.safeParse({
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_cost_kop: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      createReceiptSchema.safeParse({
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_cost_kop: 100,
+        receipt_number: 'x'.repeat(201),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('createSaleSchema: marketplace, expenses strict с default 0', () => {
+    const withoutExpenses = createSaleSchema.parse({
+      marketplace: 'ozon',
+      occurred_at: '2025-12-08',
+      product_id: 1,
+      quantity: 1,
+      unit_price_kop: 100000,
+    });
+    expect(withoutExpenses.expenses).toEqual({
+      commission_kop: 0,
+      logistics_kop: 0,
+      advertising_kop: 0,
+    });
+
+    const partialExpenses = createSaleSchema.parse({
+      marketplace: 'wb',
+      occurred_at: '2025-12-08',
+      product_id: 1,
+      quantity: 1,
+      unit_price_kop: 100000,
+      expenses: { commission_kop: 5000 },
+    });
+    expect(partialExpenses.expenses).toEqual({
+      commission_kop: 5000,
+      logistics_kop: 0,
+      advertising_kop: 0,
+    });
+
+    expect(
+      createSaleSchema.safeParse({
+        marketplace: 'amazon',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: 100000,
+      }).success,
+    ).toBe(false);
+    expect(
+      createSaleSchema.safeParse({
+        marketplace: 'ozon',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: 100000,
+        expenses: { commission_kop: 100, extra: 1 },
+      }).success,
+    ).toBe(false);
+    expect(
+      createSaleSchema.safeParse({
+        marketplace: 'ozon',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: 100000,
+        extra: 1,
+      }).success,
+    ).toBe(false);
+    expect(
+      createSaleSchema.safeParse({
+        marketplace: 'ozon',
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: 100000,
+        expenses: { advertising_kop: 1.5 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('классы ошибок содержат требуемые поля и сообщения', () => {
+    const stockError = new InsufficientStockError(
+      2,
+      'Товар Б',
+      '2025-12-08',
+      4,
+      3,
+    );
+    expect(stockError).toBeInstanceOf(Error);
+    expect(stockError.name).toBe('InsufficientStockError');
+    expect(stockError).toMatchObject({
+      productId: 2,
+      productName: 'Товар Б',
+      date: '2025-12-08',
+      required: 4,
+      available: 3,
+    });
+    expect(stockError.message).toBe(
+      'Недостаточно остатка товара «Товар Б» на 2025-12-08: требуется 4 шт, доступно 3 шт',
+    );
+
+    const productError = new ProductNotFoundError(99);
+    expect(productError).toBeInstanceOf(Error);
+    expect(productError.name).toBe('ProductNotFoundError');
+    expect(productError.productId).toBe(99);
+    expect(productError.message).toBe('Товар с id 99 не найден');
+
+    const notFoundError = new NotFoundError();
+    expect(notFoundError).toBeInstanceOf(Error);
+    expect(notFoundError.name).toBe('NotFoundError');
+    expect(notFoundError.message).toBe('Продажа не найдена');
+
+    const validationError = new ValidationError([
+      { path: 'from', message: 'Ожидается дата в формате YYYY-MM-DD' },
+    ]);
+    expect(validationError).toBeInstanceOf(Error);
+    expect(validationError.name).toBe('ValidationError');
+    expect(validationError.details).toEqual([
+      { path: 'from', message: 'Ожидается дата в формате YYYY-MM-DD' },
+    ]);
+  });
+});
