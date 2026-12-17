@@ -128,6 +128,7 @@ const productIdSchema = z
 
 export const MAX_QUANTITY = 1_000_000;
 export const MAX_KOP = 1_000_000_000;
+export const MAX_AGGREGATE_TOTAL = Math.floor(Number.MAX_SAFE_INTEGER / 10000);
 
 function positiveIntSchema(field: string) {
   return z

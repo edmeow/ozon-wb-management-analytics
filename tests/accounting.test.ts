@@ -16,6 +16,7 @@ import {
 } from '@/lib/accounting';
 import {
   InsufficientStockError,
+  MAX_AGGREGATE_TOTAL,
   MAX_KOP,
   MAX_QUANTITY,
   NotFoundError,
@@ -632,22 +633,38 @@ describe('accounting', () => {
     expect(getCounts(db)).toEqual(initialCounts);
   });
 
-  it('агрегатный предохранитель откатывает операцию, превышающую безопасный диапазон', () => {
-    for (let i = 0; i < 3; i += 1) {
+  it('агрегатный предохранитель откатывает операцию, превышающую MAX_AGGREGATE_TOTAL', () => {
+    const overflowDetails = [
+      {
+        path: 'body',
+        message: 'Суммы и количества операций превышают поддерживаемый диапазон',
+      },
+    ];
+
+    const seedCounts = getCounts(db);
+    const seedDashboard = getDashboard(db);
+
+    // Одна строка в пределах DTO-лимитов теперь сразу превышает агрегатный лимит.
+    const immediateError = catchError(() =>
       createReceipt(db, {
         occurred_at: '2025-12-08',
         product_id: 1,
         quantity: MAX_QUANTITY,
         unit_cost_kop: MAX_KOP,
-      });
-      createSale(db, {
-        marketplace: 'ozon',
-        occurred_at: '2025-12-08',
-        product_id: 1,
-        quantity: MAX_QUANTITY,
-        unit_price_kop: MAX_KOP,
-      });
-    }
+      }),
+    );
+    expect(immediateError).toBeInstanceOf(ValidationError);
+    expect((immediateError as ValidationError).details).toEqual(overflowDetails);
+    expect(getCounts(db)).toEqual(seedCounts);
+    expect(getDashboard(db)).toEqual(seedDashboard);
+
+    // Первый шаг в пределах лимита принимается.
+    createReceipt(db, {
+      occurred_at: '2025-12-08',
+      product_id: 1,
+      quantity: 500,
+      unit_cost_kop: MAX_KOP,
+    });
 
     const countsBefore = getCounts(db);
     const receiptsBefore = (
@@ -658,21 +675,17 @@ describe('accounting', () => {
     ).n;
     const dashboardBefore = getDashboard(db);
 
+    // Второй шаг выводит сумму за MAX_AGGREGATE_TOTAL и откатывается целиком.
     const overflowError = catchError(() =>
       createReceipt(db, {
         occurred_at: '2025-12-08',
         product_id: 1,
-        quantity: MAX_QUANTITY,
+        quantity: 401,
         unit_cost_kop: MAX_KOP,
       }),
     );
     expect(overflowError).toBeInstanceOf(ValidationError);
-    expect((overflowError as ValidationError).details).toEqual([
-      {
-        path: 'body',
-        message: 'Суммы и количества операций превышают поддерживаемый диапазон',
-      },
-    ]);
+    expect((overflowError as ValidationError).details).toEqual(overflowDetails);
     expect(getCounts(db)).toEqual(countsBefore);
     expect(
       (db.prepare('SELECT COUNT(*) AS n FROM receipts').get() as { n: number }).n,
@@ -683,56 +696,252 @@ describe('accounting', () => {
     expect(getDashboard(db)).toEqual(dashboardBefore);
   });
 
-  it('паритет отрицательного tie маржинальности между calcMarginPct и report.sql', () => {
-    db.exec(`
-      DELETE FROM fifo_allocations;
-      DELETE FROM expenses;
-      DELETE FROM sale_lines;
-      DELETE FROM sales;
-    `);
-    db.prepare(
-      `INSERT INTO sales (id, marketplace, sale_number, occurred_at)
-       VALUES (1, 'ozon', 'TIE-1', '2025-12-05')`,
-    ).run();
-    db.prepare(
-      `INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop)
-       VALUES (1, 1, 1, 1, 800)`,
-    ).run();
-    db.prepare(
-      `INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop)
-       VALUES (1, 1, 801, 0, 0)`,
-    ).run();
+  it('граница MAX_AGGREGATE_TOTAL: ниже и ровно на границе принимается, выше — откатывается', () => {
+    const limitPrice = 717_925_559;
 
-    expect(calcMarginPct(800, -1)).toBe(-0.12);
+    for (const [price, shouldPass] of [
+      [limitPrice - 1, true],
+      [limitPrice, true],
+      [limitPrice + 1, false],
+    ] as const) {
+      db.close();
+      db = createTestDb();
 
+      createReceipt(db, {
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 900,
+        unit_cost_kop: MAX_KOP,
+      });
+
+      const countsBefore = getCounts(db);
+      const dashboardBefore = getDashboard(db);
+      const saleInput = {
+        marketplace: 'ozon' as const,
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_price_kop: price,
+      };
+
+      if (shouldPass) {
+        const created = createSale(db, saleInput);
+        expect(created.totals.revenue_kop).toBe(price);
+      } else {
+        const error = catchError(() => createSale(db, saleInput));
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).details).toEqual([
+          {
+            path: 'body',
+            message: 'Суммы и количества операций превышают поддерживаемый диапазон',
+          },
+        ]);
+        expect(getCounts(db)).toEqual(countsBefore);
+        expect(getDashboard(db)).toEqual(dashboardBefore);
+      }
+    }
+  });
+
+  it('legacy-списание с переполненным generated cost_kop отклоняется ValidationError, а не SyntaxError', () => {
+    db.prepare(
+      `INSERT INTO receipts (receipt_number, supplier, occurred_at)
+       VALUES ('LEGACY-1', NULL, '2025-12-01')`,
+    ).run();
+    const receiptId = (
+      db.prepare('SELECT id FROM receipts WHERE receipt_number = ?').get('LEGACY-1') as {
+        id: number;
+      }
+    ).id;
+    db.prepare(
+      `INSERT INTO stock_lots (receipt_id, product_id, lot_date, quantity_received, unit_cost_kop)
+       VALUES (?, 1, '2025-12-01', 2000, 5000000000000000)`,
+    ).run(receiptId);
+    const lotId = (
+      db
+        .prepare('SELECT id FROM stock_lots WHERE receipt_id = ?')
+        .get(receiptId) as { id: number }
+    ).id;
+
+    db.prepare(
+      `INSERT INTO sales (marketplace, sale_number, occurred_at)
+       VALUES ('ozon', 'LEGACY-S', '2025-12-01')`,
+    ).run();
+    const saleId = (
+      db.prepare('SELECT id FROM sales WHERE sale_number = ?').get('LEGACY-S') as {
+        id: number;
+      }
+    ).id;
+    db.prepare(
+      `INSERT INTO sale_lines (sale_id, product_id, quantity, unit_price_kop)
+       VALUES (?, 1, 2000, 0)`,
+    ).run(saleId);
+    const lineId = (
+      db.prepare('SELECT id FROM sale_lines WHERE sale_id = ?').get(saleId) as {
+        id: number;
+      }
+    ).id;
+    db.prepare(
+      `INSERT INTO expenses (sale_id, commission_kop, logistics_kop, advertising_kop)
+       VALUES (?, 0, 0, 0)`,
+    ).run(saleId);
+    db.prepare(
+      `INSERT INTO fifo_allocations (sale_line_id, stock_lot_id, quantity, unit_cost_kop)
+       VALUES (?, ?, 2000, 5000000000000000)`,
+    ).run(lineId, lotId);
+
+    // Убеждаемся, что SQLite действительно отдаёт cost_kop в экспоненциальной записи.
+    const legacyAllocation = db
+      .prepare('SELECT CAST(cost_kop AS TEXT) AS cost_text FROM fifo_allocations WHERE sale_line_id = ?')
+      .get(lineId) as { cost_text: string };
+    expect(legacyAllocation.cost_text).toBe('1.0e+19');
+
+    const countsBefore = getCounts(db);
+    const receiptsBefore = (
+      db.prepare('SELECT COUNT(*) AS n FROM receipts').get() as { n: number }
+    ).n;
+    const lotsBefore = (
+      db.prepare('SELECT COUNT(*) AS n FROM stock_lots').get() as { n: number }
+    ).n;
+    const allocationsBefore = (
+      db.prepare('SELECT COUNT(*) AS n FROM fifo_allocations').get() as { n: number }
+    ).n;
+
+    const error = catchError(() =>
+      createReceipt(db, {
+        occurred_at: '2025-12-08',
+        product_id: 1,
+        quantity: 1,
+        unit_cost_kop: 1,
+      }),
+    );
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).not.toBeInstanceOf(SyntaxError);
+    expect((error as ValidationError).details).toEqual([
+      {
+        path: 'body',
+        message: 'Суммы и количества операций превышают поддерживаемый диапазон',
+      },
+    ]);
+    expect(
+      (db.prepare('SELECT COUNT(*) AS n FROM receipts').get() as { n: number }).n,
+    ).toBe(receiptsBefore);
+    expect(
+      (db.prepare('SELECT COUNT(*) AS n FROM stock_lots').get() as { n: number }).n,
+    ).toBe(lotsBefore);
+    expect(
+      (db.prepare('SELECT COUNT(*) AS n FROM fifo_allocations').get() as { n: number }).n,
+    ).toBe(allocationsBefore);
+    expect(getCounts(db)).toEqual(countsBefore);
+  });
+
+  it('паритет маржинальности calcMarginPct и report.sql на tie и крупных значениях', () => {
     const sql = fs.readFileSync(
       path.join(process.cwd(), 'lib', 'report.sql'),
       'utf8',
     );
-    const rows = db.prepare(sql).all('2025-12-01', '2025-12-07') as Array<{
+    type MarginRow = {
       dimension: string;
       revenue_kop: number;
       cost_kop: number;
       expense_kop: number;
       profit_kop: number;
       margin_pct: number | null;
-    }>;
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      expect(row).toMatchObject({
-        revenue_kop: 800,
-        cost_kop: 0,
-        expense_kop: 801,
-        profit_kop: -1,
-        margin_pct: -0.12,
-      });
+    };
+    const getRows = () =>
+      db.prepare(sql).all('2025-12-01', '2025-12-07') as MarginRow[];
+    const clearSalesData = () =>
+      db.exec(`
+        DELETE FROM fifo_allocations;
+        DELETE FROM expenses;
+        DELETE FROM sale_lines;
+        DELETE FROM sales;
+      `);
+    const insertSimpleCase = (revenue: number, profit: number) => {
+      clearSalesData();
+      const expenses = revenue - profit;
+      db.prepare(
+        `INSERT INTO sales (id, marketplace, sale_number, occurred_at)
+         VALUES (1, 'ozon', 'CASE', '2025-12-05')`,
+      ).run();
+      db.prepare(
+        `INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop)
+         VALUES (1, 1, 1, 1, ?)`,
+      ).run(revenue);
+      db.prepare(
+        `INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop)
+         VALUES (1, 1, ?, 0, 0)`,
+      ).run(expenses);
+    };
+    const expectParity = (revenue: number, profit: number) => {
+      const expected = calcMarginPct(revenue, profit);
+      const rows = getRows();
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(row.revenue_kop).toBe(revenue);
+        expect(row.profit_kop).toBe(profit);
+        expect(row.margin_pct).toBe(expected);
+      }
+      const products = getProductsReport(db, '2025-12-01', '2025-12-07');
+      const product = products.items.find((item) => item.product_id === 1)!;
+      expect(product.margin_pct).toBe(expected);
+    };
+
+    // Явные tie-кейсы: .5 округляется к +infinity, включая отрицательные.
+    const tieCases: Array<[number, number]> = [
+      [800, 1],
+      [800, -1],
+      [200, 1],
+      [200, -1],
+      [3, 1],
+      [3, -1],
+      [7, 2],
+      [7, -2],
+      [12345, 6789],
+      [12345, -6789],
+    ];
+    for (const [revenue, profit] of tieCases) {
+      insertSimpleCase(revenue, profit);
+      expectParity(revenue, profit);
+    }
+    expect(calcMarginPct(800, -1)).toBe(-0.12);
+    expect(calcMarginPct(800, 1)).toBe(0.13);
+
+    // Детерминированная серия псевдослучайных кейсов в пределах лимитов.
+    for (let i = 1; i <= 30; i += 1) {
+      const revenue = ((i * 37 + 13) % 100_000) + 1;
+      const profit = ((i * 101 + 7) % (2 * revenue + 1)) - revenue;
+      insertSimpleCase(revenue, profit);
+      expectParity(revenue, profit);
     }
 
-    const products = getProductsReport(db, '2025-12-01', '2025-12-07');
-    const product = products.items.find((item) => item.product_id === 1)!;
-    expect(product.profit_kop).toBe(-1);
-    expect(product.margin_pct).toBe(calcMarginPct(800, -1));
-    expect(product.margin_pct).toBe(-0.12);
+    // Крупный принятый кейс: revenue 400, cost 400000000000 => profit -399999999600.
+    db.exec(`
+      DELETE FROM fifo_allocations;
+      DELETE FROM expenses;
+      DELETE FROM sale_lines;
+      DELETE FROM sales;
+      DELETE FROM stock_lots;
+      DELETE FROM receipts;
+    `);
+    createReceipt(db, {
+      occurred_at: '2025-12-05',
+      product_id: 1,
+      quantity: 400,
+      unit_cost_kop: MAX_KOP,
+    });
+    const largeSale = createSale(db, {
+      marketplace: 'ozon',
+      occurred_at: '2025-12-05',
+      product_id: 1,
+      quantity: 400,
+      unit_price_kop: 1,
+    });
+    expect(largeSale.totals).toMatchObject({
+      revenue_kop: 400,
+      cost_kop: 400_000_000_000,
+      profit_kop: -399_999_999_600,
+    });
+    expectParity(400, -399_999_999_600);
   });
 
   it('createSale возвращает DTO 9.10 и пересчитывает FIFO', () => {

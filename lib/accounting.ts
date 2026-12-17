@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import {
   InsufficientStockError,
+  MAX_AGGREGATE_TOTAL,
   ProductNotFoundError,
   ValidationError,
   createReceiptSchema,
@@ -129,10 +130,17 @@ function assertAggregateRange(db: Database.Database): void {
 
   let cost = 0n;
   const allocationRows = db
-    .prepare('SELECT CAST(cost_kop AS TEXT) AS cost_kop FROM fifo_allocations')
-    .all() as Array<Record<'cost_kop', string>>;
+    .prepare(
+      `
+      SELECT
+        CAST(quantity AS TEXT) AS quantity,
+        CAST(unit_cost_kop AS TEXT) AS unit_cost_kop
+      FROM fifo_allocations
+      `,
+    )
+    .all() as Array<Record<'quantity' | 'unit_cost_kop', string>>;
   for (const row of allocationRows) {
-    cost += BigInt(row.cost_kop);
+    cost += BigInt(row.quantity) * BigInt(row.unit_cost_kop);
   }
 
   let expenses = 0n;
@@ -172,7 +180,7 @@ function assertAggregateRange(db: Database.Database): void {
   }
 
   const total = revenue + cost + expenses + stockValueUpperBound + quantityTotal;
-  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+  if (total > BigInt(MAX_AGGREGATE_TOTAL)) {
     throw new ValidationError([
       {
         path: 'body',

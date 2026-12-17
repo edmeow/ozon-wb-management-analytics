@@ -67,7 +67,13 @@ SELECT
     expense_kop,
     profit_kop,
     CASE
-        WHEN revenue_kop > 0 THEN FLOOR(profit_kop * 10000.0 / revenue_kop + 0.5) / 100.0
+        WHEN revenue_kop > 0 THEN (
+            CASE
+                WHEN 2 * profit_kop * 10000 + revenue_kop >= 0
+                    THEN (2 * profit_kop * 10000 + revenue_kop) / (2 * revenue_kop)
+                ELSE - ((-(2 * profit_kop * 10000 + revenue_kop) + 2 * revenue_kop - 1) / (2 * revenue_kop))
+            END
+        ) / 100.0
         ELSE NULL
     END AS margin_pct
 FROM grouped
