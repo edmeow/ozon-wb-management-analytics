@@ -1552,7 +1552,17 @@ describe('Modal open transition preserves drafts on prop updates', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
-  it('keeps ReceiptFormModal draft when products/defaultDate change while open', () => {
+  it('keeps ReceiptFormModal draft and server error when products/defaultDate change while open', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: 'PRODUCT_NOT_FOUND', message: 'Ошибка сервера при поступлении' },
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
     const tree = (productsProp: ProductReportItem[], defaultDate: string) => (
       <ConfigProvider>
         <App>
@@ -1560,8 +1570,8 @@ describe('Modal open transition preserves drafts on prop updates', () => {
             open
             products={productsProp}
             defaultDate={defaultDate}
-            onCancel={() => {}}
-            onSuccess={() => {}}
+            onCancel={onCancel}
+            onSuccess={onSuccess}
           />
         </App>
       </ConfigProvider>
@@ -1574,13 +1584,22 @@ describe('Modal open transition preserves drafts on prop updates', () => {
       target: { value: '500' },
     });
     fireEvent.change(screen.getByLabelText('Поставщик'), { target: { value: 'ООО Ромашка' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+    expect(await screen.findByText('Ошибка сервера при поступлении')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/receipts',
+      expect.objectContaining({ method: 'POST' }),
+    );
 
     rerender(tree([{ ...products[1] }], '2025-12-09'));
 
+    expect(screen.getByText('Ошибка сервера при поступлении')).toBeInTheDocument();
     expect(screen.getByLabelText('Дата поступления')).toHaveValue('08.12.2025');
     expect(screen.getByLabelText('Количество')).toHaveValue('3');
     expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toHaveValue('500,00');
     expect(screen.getByLabelText('Поставщик')).toHaveValue('ООО Ромашка');
     expect(screen.getAllByTitle('Товар Б (B)').length).toBeGreaterThan(0);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 });
