@@ -11,25 +11,21 @@ const QUICK_LINK_META = [
   {
     href: '/products',
     label: 'Товары',
-    eyebrow: 'Каталог',
     description: 'Выручка, маржинальность и остатки по SKU.',
   },
   {
     href: '/marketplaces',
     label: 'Маркетплейсы',
-    eyebrow: 'Площадки',
     description: 'Сравнение Ozon и Wildberries по выручке и прибыли.',
   },
   {
     href: '/operations',
     label: 'Операции',
-    eyebrow: 'Движение',
     description: 'Продажи и поступления с FIFO-детализацией.',
   },
   {
     href: '/stock',
     label: 'Остатки',
-    eyebrow: 'Партии',
     description: 'Остатки и стоимость партий на выбранную дату.',
   },
 ] as const;
@@ -57,7 +53,6 @@ export function OverviewPage() {
       <section className="overview-section" aria-labelledby="overview-kpi-title">
         <div className="expim-section-heading">
           <div>
-            <span className="expim-eyebrow">Сводка</span>
             <h2 id="overview-kpi-title" className="expim-section-title">
               Ключевые показатели
             </h2>
@@ -76,7 +71,6 @@ export function OverviewPage() {
             href={item.href}
             className="overview-quick-card"
           >
-            <span className="expim-eyebrow">{item.eyebrow}</span>
             <strong className="overview-quick-card__title">{item.label}</strong>
             <span className="overview-quick-card__description">
               {item.description}
@@ -88,18 +82,7 @@ export function OverviewPage() {
         ))}
       </section>
 
-      <section
-        className="overview-section overview-charts"
-        aria-labelledby="overview-charts-title"
-      >
-        <div className="expim-section-heading">
-          <div>
-            <span className="expim-eyebrow">Аналитика</span>
-            <h2 id="overview-charts-title" className="expim-section-title">
-              Динамика и структура
-            </h2>
-          </div>
-        </div>
+      <section className="overview-section overview-charts">
         <Spin key={loading ? 'loading' : 'idle'} spinning={loading}>
           <OverviewTab products={products.items} marketplaces={marketplaces.items} />
         </Spin>

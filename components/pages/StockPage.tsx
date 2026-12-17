@@ -21,7 +21,6 @@ export function StockPage() {
   return (
     <section className="expim-page">
       <header className="expim-page-header">
-        <span className="expim-eyebrow">Партии и FIFO</span>
         <h2 className="expim-page-title">Остатки</h2>
         <p className="expim-page-description">
           Остатки по партиям и их стоимость на выбранную дату. Можно выбрать

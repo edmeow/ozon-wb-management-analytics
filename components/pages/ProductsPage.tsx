@@ -17,7 +17,6 @@ export function ProductsPage() {
   return (
     <section className="expim-page">
       <header className="expim-page-header">
-        <span className="expim-eyebrow">Каталог</span>
         <h2 className="expim-page-title">Товары</h2>
         <p className="expim-page-description">
           Выручка, себестоимость, прибыль и остатки по каждому SKU за выбранный

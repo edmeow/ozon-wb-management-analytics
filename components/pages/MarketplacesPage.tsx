@@ -10,7 +10,6 @@ export function MarketplacesPage() {
   return (
     <section className="expim-page">
       <header className="expim-page-header">
-        <span className="expim-eyebrow">Площадки</span>
         <h2 className="expim-page-title">Маркетплейсы</h2>
         <p className="expim-page-description">
           Сравнение Ozon и Wildberries по выручке, расходам, прибыли и

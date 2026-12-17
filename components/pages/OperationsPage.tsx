@@ -23,7 +23,6 @@ export function OperationsPage() {
   return (
     <section className="expim-page">
       <header className="expim-page-header">
-        <span className="expim-eyebrow">Движение товара</span>
         <h2 className="expim-page-title">Операции</h2>
         <p className="expim-page-description">
           Продажи и поступления. Разворачивайте строки продаж, чтобы увидеть
