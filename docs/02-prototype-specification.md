@@ -1381,16 +1381,18 @@ enriched AS (
 grouped AS (
     SELECT
         'product' AS dimension,
+        product_id,
         product_name AS name,
         SUM(revenue_kop) AS revenue_kop,
         SUM(cost_kop) AS cost_kop,
         SUM(expense_kop) AS expense_kop,
         SUM(revenue_kop - cost_kop - expense_kop) AS profit_kop
     FROM enriched
-    GROUP BY product_name
+    GROUP BY product_id, product_name
     UNION ALL
     SELECT
         'marketplace' AS dimension,
+        NULL AS product_id,
         marketplace AS name,
         SUM(revenue_kop) AS revenue_kop,
         SUM(cost_kop) AS cost_kop,
@@ -1401,6 +1403,7 @@ grouped AS (
 )
 SELECT
     dimension,
+    product_id,
     name,
     revenue_kop,
     cost_kop,
@@ -1413,17 +1416,20 @@ SELECT
 FROM grouped
 ORDER BY
     CASE dimension WHEN 'product' THEN 0 ELSE 1 END,
+    CASE WHEN dimension = 'product' THEN product_id END,
     name;
 ```
 
 Ожидаемый результат на тестовых данных (4 строки):
 
-| `dimension` | `name` | `revenue_kop` | `cost_kop` | `expense_kop` | `profit_kop` | `margin_pct` |
-|---|---|---|---:|---:|---:|---:|---:|
-| product | Товар А | 450000 | 280000 | 85000 | 85000 | 18.89 |
-| product | Товар Б | 240000 | 120000 | 44000 | 76000 | 31.67 |
-| marketplace | ozon | 540000 | 300000 | 99000 | 141000 | 26.11 |
-| marketplace | wb | 150000 | 100000 | 30000 | 20000 | 13.33 |
+| `dimension` | `product_id` | `name` | `revenue_kop` | `cost_kop` | `expense_kop` | `profit_kop` | `margin_pct` |
+|---|---:|---|---:|---:|---:|---:|---:|
+| product | 1 | Товар А | 450000 | 280000 | 85000 | 85000 | 18.89 |
+| product | 2 | Товар Б | 240000 | 120000 | 44000 | 76000 | 31.67 |
+| marketplace | NULL | ozon | 540000 | 300000 | 99000 | 141000 | 26.11 |
+| marketplace | NULL | wb | 150000 | 100000 | 30000 | 20000 | 13.33 |
+
+Группировка по товарам выполняется по `product_id, product_name`, поэтому товары с одинаковым названием не объединяются и порядок строк совпадает с `GET /api/products` (по `product_id`); для строк маркетплейсов `product_id` равен `NULL`.
 
 Итог по товарам и по площадкам: выручка 690000 коп. (6 900,00 ₽), себестоимость 400000 коп. (4 000,00 ₽), расходы 129000 коп. (1 290,00 ₽), прибыль 161000 коп. (1 610,00 ₽), маржинальность 23,33%. При выручке 0 (например, период без продаж) запрос вернёт пустой набор строк, а при товаре с нулевой выручкой — `margin_pct = NULL` (в UI «—»).
 
