@@ -104,41 +104,6 @@
 </head>
 <body>
 <h1>Задание 1. Архитектура и структура данных</h1>
-<h2>1. Цели и границы</h2>
-<p><strong>Цели</strong></p>
-<ul>
-<li>Единый учёт товаров, поступлений, продаж, возвратов, расходов и финансовых операций.</li>
-<li>Себестоимость продаж по FIFO, включая возвраты и операции, пришедшие задним числом.</li>
-<li>Прослеживаемая цепочка от ответа API площадки до отчётного показателя.</li>
-<li>Возможность подключать новые площадки и модули без переделки ядра.</li>
-</ul>
-<p><strong>Границы</strong></p>
-<table>
-<thead>
-<tr>
-<th>В документе</th>
-<th>Вне документа</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Архитектура, доменная модель, схема БД (PostgreSQL)</td>
-<td>Код приложения и интерфейс</td>
-</tr>
-<tr>
-<td>FIFO, возвраты, пересчёт задним числом</td>
-<td>Эксплуатация и развитие системы</td>
-</tr>
-<tr>
-<td>Интеграция с Ozon и Wildberries, расширяемость</td>
-<td>Реальные подключения к кабинетам площадок</td>
-</tr>
-</tbody></table>
-<p><strong>Допущения</strong></p>
-<ul>
-<li>Один товар закупается несколькими партиями по разным ценам и продаётся на Ozon и Wildberries под разными внешними идентификаторами.</li>
-<li>Суммы хранятся в целых копейках (<code>_kop</code>), в интерфейсе показываются в рублях; маржинальность округляется до двух знаков.</li>
-<li>Даты в примерах — декабрь 2025 года.</li>
-</ul>
 <p><strong>Термины</strong></p>
 <table>
 <thead>
@@ -172,7 +137,7 @@
 <td>Готовая таблица с показателями для отчётов; пересобирается из учётных таблиц.</td>
 </tr>
 </tbody></table>
-<h2>2. Архитектура системы</h2>
+<h2>1. Схема архитектуры</h2>
 <p><strong>Стиль:</strong> модульный монолит с отдельным слоем интеграций. Все модули работают с одной транзакционной БД; в таблицы друг друга они обращаются только через функции своего модуля.</p>
 <figure><img src="assets/01-architecture-and-data-diagram-1.png" alt="Диаграмма 1"><figcaption>Рисунок 1. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
 
@@ -218,254 +183,219 @@
 </tr>
 </tbody></table>
 <p>Коннектор площадки сохраняет ответы API в <code>raw_payloads</code> и отмечает запуск в <code>sync_runs</code>. В учётные таблицы данные попадают только после разбора ответа. Отчётный слой не хранит первичные данные — его можно пересобрать из учётных таблиц.</p>
-<h2>3. Доменная модель и сущности</h2>
-<h3>3.1. Карта сущностей</h3>
+<h3>1.1. Интеграция с Ozon и Wildberries</h3>
 <figure><img src="assets/01-architecture-and-data-diagram-2.png" alt="Диаграмма 2"><figcaption>Рисунок 2. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
 
 
 
-<h3>3.2. Основные сущности</h3>
-<p>В документе сущности названы в единственном числе (<code>product</code>), таблицы PostgreSQL — во множественном (<code>products</code>).</p>
+<ul>
+<li>Отдельный коннектор на площадку; коннектор пишет только в <code>raw_payloads</code> и <code>sync_runs</code>.</li>
+<li>Одна задача — один кабинет, тип данных и период. Постраничная загрузка по курсору позволяет продолжить прерванный запуск с места остановки.</li>
+<li>Повторная загрузка не создаёт дублей: ответ API узнаётся по ключу (площадка, кабинет, тип данных, внешний ID, хэш ответа), а учётная запись — по внешнему ID или <code>idempotency_key</code>.</li>
+<li>При <code>429</code>, <code>5xx</code>, сетевых ошибках и таймаутах — повтор с нарастающей паузой и случайной добавкой; остальные <code>4xx</code> не повторяются и попадают в разбор.</li>
+<li>Вебхуки Ozon ускоряют получение изменений, но не заменяют опрос: опрос догоняет пропущенные события и регулярно сверяет последние дни и закрытые периоды.</li>
+<li>Сомнительные данные (неизвестный товар, отрицательный остаток, несходящаяся сумма, дубль с другим содержимым) попадают в карантин с причиной и алертом и не участвуют в отчётах до разбора.</li>
+</ul>
+<p><strong>Проверенные методы</strong></p>
 <table>
 <thead>
 <tr>
-<th>Сущность</th>
-<th>Назначение</th>
-<th>Ключевая связь</th>
+<th>Параметр</th>
+<th>Ozon</th>
+<th>Wildberries</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>product</code></td>
-<td>Внутренний товар с единым ID и артикулом</td>
-<td>продаётся на всех площадках</td>
+<td>Протокол и вход</td>
+<td>REST JSON, <code>POST https://api-seller.ozon.ru</code></td>
+<td>Несколько доменов: <code>content-api</code>, <code>marketplace-api</code>, <code>statistics-api</code>, <code>finance-api</code>, <code>seller-analytics-api</code></td>
 </tr>
 <tr>
-<td><code>marketplace_listing</code></td>
-<td>Товар на площадке: внешние ID Ozon/WB</td>
-<td>уникален по площадке, кабинету и внешнему ID</td>
+<td>Авторизация</td>
+<td>Заголовки <code>Client-Id</code> и <code>Api-Key</code></td>
+<td>Заголовок <code>Authorization</code></td>
 </tr>
 <tr>
-<td><code>receipt</code></td>
-<td>Документ поступления</td>
-<td>содержит строки <code>receipt_line</code></td>
+<td>Лимиты</td>
+<td>50 запросов/сек</td>
+<td>Часто 1 запрос/мин, в том числе для sales/orders</td>
 </tr>
 <tr>
-<td><code>receipt_line</code></td>
-<td>Строка поступления: товар, количество, цена закупки</td>
-<td>создаёт ровно одну партию <code>stock_lot</code></td>
+<td>Товары и остатки</td>
+<td><code>/v3/product/list</code>, <code>/v4/product/info/stocks</code></td>
+<td><code>content-api</code> (карточки), <code>marketplace-api</code> (остатки)</td>
 </tr>
 <tr>
-<td><code>stock_lot</code></td>
-<td>Партия товара с датой и себестоимостью единицы</td>
-<td>источник FIFO и движений</td>
+<td>Продажи</td>
+<td>Отправления FBO и FBS</td>
+<td><code>/api/v1/supplier/sales</code>, <code>/api/v1/supplier/orders</code> — предварительные данные</td>
 </tr>
 <tr>
-<td><code>stock_movement</code></td>
-<td>Движение по партии: приход, списание, возврат, корректировка</td>
-<td>ссылается на операцию-источник</td>
+<td>Возвраты</td>
+<td><code>/v1/returns/list</code></td>
+<td>Отдельный метод не зафиксирован; сверка по финансовым отчётам</td>
 </tr>
 <tr>
-<td><code>sale</code></td>
-<td>Продажа на площадке</td>
-<td>содержит строки <code>sale_line</code></td>
+<td>Финансы</td>
+<td><code>/v2/finance/realization</code>; <code>/v1/finance/accrual/*</code> (старый <code>/v3/finance/transaction/list</code> работает до 06.07.2026)</td>
+<td><code>/api/finance/v1/sales-reports/detailed</code> (вместо устаревшего <code>/api/v5/supplier/reportDetailByPeriod</code>)</td>
 </tr>
 <tr>
-<td><code>sale_line</code></td>
-<td>Строка продажи: товар, количество, цена</td>
-<td>списывается по FIFO</td>
-</tr>
-<tr>
-<td><code>return</code></td>
-<td>Возврат покупателя</td>
-<td>может быть связан с продажей</td>
-</tr>
-<tr>
-<td><code>return_line</code></td>
-<td>Строка возврата</td>
-<td>ссылается на строку продажи</td>
-</tr>
-<tr>
-<td><code>expense</code></td>
-<td>Управленческий расход: комиссия, логистика, реклама, прочее</td>
-<td>привязан к продаже, товару, площадке или периоду</td>
-</tr>
-<tr>
-<td><code>fifo_allocation</code></td>
-<td>Какая партия и в каком количестве ушла в себестоимость продажи или вернулась при возврате</td>
-<td>продажа или возврат ↔ партия</td>
-</tr>
-<tr>
-<td><code>financial_operation</code></td>
-<td>Начисление или удержание площадки для сверки; в прибыль повторно не входит</td>
-<td>продажа, возврат или расход</td>
-</tr>
-<tr>
-<td><code>raw_payload</code></td>
-<td>Ответ API площадки в исходном виде: не меняется, хранит хэш и статус разбора</td>
-<td>относится к запуску <code>sync_run</code></td>
-</tr>
-<tr>
-<td><code>sync_run</code></td>
-<td>Один запуск синхронизации: кабинет, тип данных, период</td>
-<td>содержит полученные <code>raw_payload</code></td>
+<td>Дополнительно</td>
+<td>Вебхуки дополняют опрос (polling)</td>
+<td><code>seller-analytics-api</code> для аналитики</td>
 </tr>
 </tbody></table>
-<h3>3.3. Ключевые правила</h3>
+<ul>
+<li><strong>Ozon:</strong> новые интеграции сразу используют <code>/v1/finance/accrual/*</code>; старый <code>/v3/finance/transaction/list</code> нужен только для периодов до 06.07.2026.</li>
+<li><strong>Wildberries:</strong> оперативные продажи предварительные, поэтому для прибыли и сверки используются финансовые отчёты реализации; расхождения фиксируются, а не перезаписываются.</li>
+<li><strong>Сверка:</strong> количество операций и контрольные суммы из <code>financial_operations</code> сравниваются с отчётами площадок; расхождения сохраняются для разбора.</li>
+</ul>
+<h3>1.2. Расширяемость</h3>
+<table>
+<thead>
+<tr>
+<th>Что добавляем</th>
+<th>Как встраивается</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Новая площадка или импорт (CSV, 1С)</td>
+<td>Новый коннектор сохраняет ответы в <code>raw_payloads</code>; доменное ядро не меняется</td>
+</tr>
+<tr>
+<td>Закупки</td>
+<td>Заказы поставщикам ссылаются на <code>product</code> и при поступлении создают <code>receipt</code>, <code>receipt_line</code>, <code>stock_lot</code></td>
+</tr>
+<tr>
+<td>Склад (WMS)</td>
+<td><code>stock_movements</code> получает склад, зону и ячейку; добавляются перемещения и списания, FIFO не меняется</td>
+</tr>
+<tr>
+<td>Финансы</td>
+<td>Расширяются <code>financial_operations</code> и отчётность: платежи, налоги, закрытие периода</td>
+</tr>
+<tr>
+<td>ИИ-ассистенты</td>
+<td>Читают витрины и API через права доступа, без прямого доступа к первичным таблицам</td>
+</tr>
+</tbody></table>
+<p>Модули обмениваются событиями (<code>sale.created</code>, <code>receipt.created</code>, <code>fifo.recalculated</code>, <code>stock.changed</code>). Это позволяет позже вынести отдельный модуль в сервис без изменения модели данных.</p>
+<h2>2. Структура данных</h2>
+<p>Полное SQL-описание структуры БД (DDL) — в приложении А.</p>
+<h3>2.1. Карта сущностей</h3>
+<figure><img src="assets/01-architecture-and-data-diagram-3.png" alt="Диаграмма 3"><figcaption>Рисунок 3. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
+
+
+
+<h3>2.2. Сущности и таблицы</h3>
+<p>15 таблиц в 6 схемах; схема PostgreSQL — именованная группа таблиц, у каждого модуля она своя. Сущности названы в единственном числе (<code>product</code>), таблицы — во множественном (<code>products</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Сущность (таблица)</th>
+<th>Назначение</th>
+<th>Ключи и защита от дублей</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>product</code> (<code>catalog.products</code>)</td>
+<td>Внутренний товар с единым ID и артикулом</td>
+<td>первичный ключ <code>id</code>; уникальный <code>internal_sku</code></td>
+</tr>
+<tr>
+<td><code>marketplace_listing</code> (<code>catalog.marketplace_listings</code>)</td>
+<td>Товар на площадке: внешние ID Ozon/WB</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code></td>
+</tr>
+<tr>
+<td><code>receipt</code> (<code>inventory.receipts</code>)</td>
+<td>Документ поступления; содержит строки <code>receipt_line</code></td>
+<td>первичный ключ <code>id</code>; уникальность <code>(source, external_id)</code>; индекс по дате</td>
+</tr>
+<tr>
+<td><code>receipt_line</code> (<code>inventory.receipt_lines</code>)</td>
+<td>Строка поступления: товар, количество, цена закупки; создаёт одну партию <code>stock_lot</code></td>
+<td>первичный ключ <code>id</code>; уникальность <code>(receipt_id, line_no)</code></td>
+</tr>
+<tr>
+<td><code>stock_lot</code> (<code>inventory.stock_lots</code>)</td>
+<td>Партия товара с датой и себестоимостью единицы</td>
+<td>первичный ключ <code>id</code>; уникальность <code>receipt_line_id</code>; индекс FIFO <code>(product_id, lot_date, id)</code></td>
+</tr>
+<tr>
+<td><code>stock_movement</code> (<code>inventory.stock_movements</code>)</td>
+<td>Движение по партии: приход, списание, возврат, корректировка</td>
+<td>первичный ключ <code>id</code>; уникальный <code>idempotency_key</code>; индексы по товару/партии и дате</td>
+</tr>
+<tr>
+<td><code>sale</code> (<code>sales.sales</code>)</td>
+<td>Продажа на площадке; содержит строки <code>sale_line</code></td>
+<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code>; индексы по датам</td>
+</tr>
+<tr>
+<td><code>sale_line</code> (<code>sales.sale_lines</code>)</td>
+<td>Строка продажи: товар, количество, цена</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(sale_id, line_no)</code>; индексы по товару и листингу</td>
+</tr>
+<tr>
+<td><code>return</code> (<code>sales.returns</code>)</td>
+<td>Возврат покупателя</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code>; индексы по продаже и дате</td>
+</tr>
+<tr>
+<td><code>return_line</code> (<code>sales.return_lines</code>)</td>
+<td>Строка возврата; ссылается на строку продажи</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(return_id, line_no)</code>; индексы по строке продажи и товару</td>
+</tr>
+<tr>
+<td><code>expense</code> (<code>finance.expenses</code>)</td>
+<td>Управленческий расход: комиссия, логистика, реклама, прочее</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(source, external_id)</code>; индексы по дате, продаже, площадке, товару</td>
+</tr>
+<tr>
+<td><code>fifo_allocation</code> (<code>finance.fifo_allocations</code>)</td>
+<td>Какая партия и в каком количестве ушла в себестоимость продажи или вернулась при возврате</td>
+<td>первичный ключ <code>id</code>; индексы по строке продажи, строке возврата, партии</td>
+</tr>
+<tr>
+<td><code>financial_operation</code> (<code>finance.financial_operations</code>)</td>
+<td>Начисление или удержание площадки для сверки; в прибыль повторно не входит</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, source, external_id, operation_type)</code></td>
+</tr>
+<tr>
+<td><code>raw_payload</code> (<code>integration.raw_payloads</code>)</td>
+<td>Ответ API площадки в исходном виде: не меняется, хранит хэш и статус разбора</td>
+<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, entity_type, external_id, payload_hash)</code></td>
+</tr>
+<tr>
+<td><code>sync_run</code> (<code>integration.sync_runs</code>)</td>
+<td>Один запуск синхронизации: кабинет, тип данных, период</td>
+<td>первичный ключ <code>id</code>; индексы очереди и периодов</td>
+</tr>
+</tbody></table>
+<p>Для внешних записей уникальность действует только при заполненном внешнем ID (<code>external_id IS NOT NULL</code>), чтобы ручные операции без внешнего ID не конфликтовали друг с другом.</p>
+<h3>2.3. Ключевые правила</h3>
 <ul>
 <li>Внутренний товар один; внешние идентификаторы хранятся только в <code>marketplace_listings</code>.</li>
 <li>Строка поступления создаёт ровно одну партию. Себестоимость партии не меняется, новая закупочная цена оформляется новой партией.</li>
 <li>Сумма FIFO-списаний по строке продажи с учётом возвратов равна проданному количеству; по партии списаний не больше её остатка.</li>
 <li>Остаток партии равен сумме движений <code>stock_movements</code>; отрицательный остаток запрещён.</li>
 <li>Управленческая прибыль считается по <code>expenses</code>. <code>financial_operations</code> нужны для сверки с площадками и повторно в прибыли не суммируются.</li>
-<li>Суммы — в целых копейках, количество — в целых единицах товара.</li>
-</ul>
-<h2>4. Структура базы данных</h2>
-<h3>4.1. Схемы</h3>
-<p>15 таблиц в 6 схемах. В PostgreSQL схема — это именованная группа таблиц; у каждого модуля она своя. Полный DDL (SQL-команды создания всех таблиц) — в приложении А.</p>
-<table>
-<thead>
-<tr>
-<th>Схема</th>
-<th>Таблицы</th>
-<th>Назначение</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>integration</code></td>
-<td><code>sync_runs</code>, <code>raw_payloads</code></td>
-<td>Сырые ответы API и запуски синхронизации</td>
-</tr>
-<tr>
-<td><code>catalog</code></td>
-<td><code>products</code>, <code>marketplace_listings</code></td>
-<td>Товары и привязка к площадкам</td>
-</tr>
-<tr>
-<td><code>inventory</code></td>
-<td><code>receipts</code>, <code>receipt_lines</code>, <code>stock_lots</code>, <code>stock_movements</code></td>
-<td>Поступления, партии, движения и остатки</td>
-</tr>
-<tr>
-<td><code>sales</code></td>
-<td><code>sales</code>, <code>sale_lines</code>, <code>returns</code>, <code>return_lines</code></td>
-<td>Продажи и возвраты</td>
-</tr>
-<tr>
-<td><code>finance</code></td>
-<td><code>expenses</code>, <code>fifo_allocations</code>, <code>financial_operations</code></td>
-<td>Расходы, FIFO-списания, финансовые операции</td>
-</tr>
-<tr>
-<td><code>reporting</code></td>
-<td>представления и витрины</td>
-<td>Отчётные показатели поверх учётных таблиц</td>
-</tr>
-</tbody></table>
-<h3>4.2. Соответствие сущностей и таблиц</h3>
-<table>
-<thead>
-<tr>
-<th>Сущность</th>
-<th>Таблица</th>
-<th>Ключи и защита от дублей</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>product</code></td>
-<td><code>catalog.products</code></td>
-<td>первичный ключ <code>id</code>; уникальный <code>internal_sku</code></td>
-</tr>
-<tr>
-<td><code>marketplace_listing</code></td>
-<td><code>catalog.marketplace_listings</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code></td>
-</tr>
-<tr>
-<td><code>receipt</code></td>
-<td><code>inventory.receipts</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(source, external_id)</code>; индекс по дате</td>
-</tr>
-<tr>
-<td><code>receipt_line</code></td>
-<td><code>inventory.receipt_lines</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(receipt_id, line_no)</code></td>
-</tr>
-<tr>
-<td><code>stock_lot</code></td>
-<td><code>inventory.stock_lots</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>receipt_line_id</code>; индекс FIFO <code>(product_id, lot_date, id)</code></td>
-</tr>
-<tr>
-<td><code>stock_movement</code></td>
-<td><code>inventory.stock_movements</code></td>
-<td>первичный ключ <code>id</code>; уникальный <code>idempotency_key</code>; индексы по товару/партии и дате</td>
-</tr>
-<tr>
-<td><code>sale</code></td>
-<td><code>sales.sales</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code>; индексы по датам</td>
-</tr>
-<tr>
-<td><code>sale_line</code></td>
-<td><code>sales.sale_lines</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(sale_id, line_no)</code>; индексы по товару и листингу</td>
-</tr>
-<tr>
-<td><code>return</code></td>
-<td><code>sales.returns</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, external_id)</code>; индексы по продаже и дате</td>
-</tr>
-<tr>
-<td><code>return_line</code></td>
-<td><code>sales.return_lines</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(return_id, line_no)</code>; индексы по строке продажи и товару</td>
-</tr>
-<tr>
-<td><code>expense</code></td>
-<td><code>finance.expenses</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(source, external_id)</code>; индексы по дате, продаже, площадке, товару</td>
-</tr>
-<tr>
-<td><code>fifo_allocation</code></td>
-<td><code>finance.fifo_allocations</code></td>
-<td>первичный ключ <code>id</code>; индексы по строке продажи, строке возврата, партии</td>
-</tr>
-<tr>
-<td><code>financial_operation</code></td>
-<td><code>finance.financial_operations</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, source, external_id, operation_type)</code></td>
-</tr>
-<tr>
-<td><code>raw_payload</code></td>
-<td><code>integration.raw_payloads</code></td>
-<td>первичный ключ <code>id</code>; уникальность <code>(marketplace, account_id, entity_type, external_id, payload_hash)</code></td>
-</tr>
-<tr>
-<td><code>sync_run</code></td>
-<td><code>integration.sync_runs</code></td>
-<td>первичный ключ <code>id</code>; индексы очереди и периодов</td>
-</tr>
-</tbody></table>
-<p>Для внешних записей уникальность действует только при заполненном внешнем ID (<code>external_id IS NOT NULL</code>), чтобы ручные операции без внешнего ID не конфликтовали друг с другом.</p>
-<h3>4.3. Соглашения</h3>
-<ul>
-<li>PostgreSQL 14+: первичные ключи — <code>bigint GENERATED ALWAYS AS IDENTITY</code>, внешние ключи — <code>bigint</code>; даты операций — <code>date</code>, время изменения — <code>timestamptz</code>.</li>
+<li>Суммы — в целых копейках, количество — в целых единицах товара. Первичные ключи — <code>bigint GENERATED ALWAYS AS IDENTITY</code>, внешние ключи — <code>bigint</code>; даты операций — <code>date</code>, время изменения — <code>timestamptz</code>.</li>
 <li>Защита от дублей: для внешних записей — уникальный индекс по внешнему ID (только при <code>external_id IS NOT NULL</code>); для ручных операций — уникальный <code>idempotency_key</code>.</li>
 <li>Списки значений (площадки, статусы, типы операций) хранятся как <code>text</code> с проверкой <code>CHECK</code>, а не как тип <code>ENUM</code>: новое значение добавляется без изменения типа. <code>jsonb</code> используется только для сырых ответов и атрибутов листинга.</li>
 <li>Рассчитанные данные (FIFO-списания, движения, остатки, витрины) пересчитываются в транзакции. Сырые ответы и первичные документы не переписываются молча.</li>
 <li>Удаление документа удаляет его строки. Если на товар или документ ссылаются партии, возвраты или списания, удалить его нельзя, пока зависимости не удалены или не пересчитаны.</li>
 </ul>
-<h3>4.4. Отчётный слой</h3>
-<p>Схема <code>reporting</code> не хранит первичные данные: здесь только представления и готовые витрины (KPI по товарам и площадкам, остатки на дату, детализация FIFO). Витрины пересобираются из учётных таблиц после изменений и не являются источником истины.</p>
-<h2>5. Связь поступлений, товаров, продаж и финансов</h2>
-<h3>5.1. Цепочка данных</h3>
+<h3>2.4. Цепочка обработки операции</h3>
 <p><strong>Часть 1. Разбор операции и пересчёт с нужной даты</strong></p>
-<figure><img src="assets/01-architecture-and-data-diagram-3.png" alt="Диаграмма 3"><figcaption>Рисунок 3. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
+<figure><img src="assets/01-architecture-and-data-diagram-4.png" alt="Диаграмма 4"><figcaption>Рисунок 4. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
 
 
 
 <p><strong>Часть 2. Пересчёт FIFO и фиксация результата</strong></p>
-<figure><img src="assets/01-architecture-and-data-diagram-4.png" alt="Диаграмма 4"><figcaption>Рисунок 4. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
+<figure><img src="assets/01-architecture-and-data-diagram-5.png" alt="Диаграмма 5"><figcaption>Рисунок 5. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
 
 
 
@@ -505,7 +435,7 @@
 <td><code>financial_operation</code> фиксирует начисления и удержания из отчётов площадок для сверки и анализа выплат; в прибыли повторно не учитывается.</td>
 </tr>
 </tbody></table>
-<h3>5.2. Правила FIFO</h3>
+<h3>2.5. Правила FIFO и пример</h3>
 <ul>
 <li>Операции упорядочиваются по дате. При равной дате поступление идёт раньше возврата и продажи; внутри одного типа — по возрастанию <code>id</code>.</li>
 <li>Списание идёт из самых ранних партий с остатком, пока не покрыто количество строки продажи.</li>
@@ -513,8 +443,7 @@
 <li>Себестоимость строки продажи = сумма <code>fifo_allocations.cost_kop</code> по записям <code>allocation_type = &#39;sale&#39;</code> минус обратные записи возвратов.</li>
 <li>Остаток партии = сумма движений <code>stock_movements</code>; остаток товара — сумма остатков партий, стоимость остатка — <code>остаток * unit_cost_kop</code> на нужную дату.</li>
 </ul>
-<h3>5.3. Пример на данных ТЗ</h3>
-<p>Поступления: Товар А — 01.12 1 шт × 800 ₽ (партия A1), 03.12 3 шт × 1000 ₽ (партия A2); Товар Б — 04.12 5 шт × 600 ₽ (партия B1). Продажи: 05.12 Ozon Товар А 2 шт × 1500 ₽; 06.12 WB Товар А 1 шт × 1500 ₽; 07.12 Ozon Товар Б 2 шт × 1200 ₽.</p>
+<p>Пример на данных декабря 2025 года. Поступления: Товар А — 01.12 1 шт × 800 ₽ (партия A1), 03.12 3 шт × 1000 ₽ (партия A2); Товар Б — 04.12 5 шт × 600 ₽ (партия B1). Продажи: 05.12 Ozon Товар А 2 шт × 1500 ₽; 06.12 WB Товар А 1 шт × 1500 ₽; 07.12 Ozon Товар Б 2 шт × 1200 ₽.</p>
 <table>
 <thead>
 <tr>
@@ -582,8 +511,8 @@
 <td align="right">B1: 3 шт × 600 ₽</td>
 </tr>
 </tbody></table>
-<p>Итоги по данным ТЗ: выручка 6900 ₽ (4500 + 2400), себестоимость 4000 ₽ (2800 + 1200), расходы 1290 ₽ (Ozon Товар А — 550, WB Товар А — 300, Ozon Товар Б — 440), прибыль 1610 ₽ (6900 − 4000 − 1290), маржинальность 23,33% (1610 / 6900), стоимость остатков 2800 ₽ (1000 + 1800).</p>
-<h3>5.4. Возвраты и операции задним числом</h3>
+<p>Итоги: выручка 6900 ₽ (4500 + 2400), себестоимость 4000 ₽ (2800 + 1200), расходы 1290 ₽ (Ozon Товар А — 550, WB Товар А — 300, Ozon Товар Б — 440), прибыль 1610 ₽ (6900 − 4000 − 1290), маржинальность 23,33% (1610 / 6900), стоимость остатков 2800 ₽ (1000 + 1800).</p>
+<h3>2.6. Возвраты и операции задним числом</h3>
 <ul>
 <li>Возврат по строке продажи восстанавливает те же партии и ту же себестоимость (<code>allocation_type = &#39;return_reversal&#39;</code>, движения <code>+quantity</code>).</li>
 <li>Частичный возврат восстанавливает партии в порядке, обратном списанию.</li>
@@ -592,148 +521,45 @@
 <li>Если изменилась прошлая операция, пересчёт идёт от минимальной затронутой даты: в одной транзакции с блокировкой товаров по возрастанию ID удаляются рассчитанные записи (FIFO-списания, движения, остатки) и операции применяются заново. Не хватило остатка на продажу — откат всей транзакции.</li>
 <li>Для финансовых отчётов сохраняются <code>calculation_version</code>, <code>period_start</code>, <code>period_end</code>. Допустим полный пересчёт истории — результат совпадает с пересчётом от затронутой даты.</li>
 </ul>
-<h2>6. Интеграция с API Ozon и Wildberries</h2>
-<h3>6.1. Как идёт синхронизация</h3>
-<figure><img src="assets/01-architecture-and-data-diagram-5.png" alt="Диаграмма 5"><figcaption>Рисунок 5. Диаграмма к документу «Задание 1. Архитектура и структура данных»</figcaption></figure>
-
-
-
-<ul>
-<li>Отдельный коннектор на площадку; коннектор пишет только в <code>raw_payloads</code> и <code>sync_runs</code>.</li>
-<li>Одна задача — один кабинет, тип данных и период. Постраничная загрузка по курсору позволяет продолжить прерванный запуск с места остановки.</li>
-<li>Повторная загрузка не создаёт дублей: ответ API узнаётся по ключу (площадка, кабинет, тип данных, внешний ID, хэш ответа), а учётная запись — по внешнему ID или <code>idempotency_key</code>.</li>
-<li>При <code>429</code>, <code>5xx</code>, сетевых ошибках и таймаутах — повтор с нарастающей паузой и случайной добавкой; остальные <code>4xx</code> не повторяются и попадают в разбор.</li>
-<li>Вебхуки Ozon ускоряют получение изменений, но не заменяют опрос: опрос догоняет пропущенные события и регулярно сверяет последние дни и закрытые периоды.</li>
-<li>Сомнительные данные (неизвестный товар, отрицательный остаток, несходящаяся сумма, дубль с другим содержимым) попадают в карантин с причиной и алертом и не участвуют в отчётах до разбора.</li>
-</ul>
-<h3>6.2. Проверенные методы</h3>
-<table>
-<thead>
-<tr>
-<th>Параметр</th>
-<th>Ozon</th>
-<th>Wildberries</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Протокол и вход</td>
-<td>REST JSON, <code>POST https://api-seller.ozon.ru</code></td>
-<td>Несколько доменов: <code>content-api</code>, <code>marketplace-api</code>, <code>statistics-api</code>, <code>finance-api</code>, <code>seller-analytics-api</code></td>
-</tr>
-<tr>
-<td>Авторизация</td>
-<td>Заголовки <code>Client-Id</code> и <code>Api-Key</code></td>
-<td>Заголовок <code>Authorization</code></td>
-</tr>
-<tr>
-<td>Лимиты</td>
-<td>50 запросов/сек</td>
-<td>Часто 1 запрос/мин, в том числе для sales/orders</td>
-</tr>
-<tr>
-<td>Товары и остатки</td>
-<td><code>/v3/product/list</code>, <code>/v4/product/info/stocks</code></td>
-<td><code>content-api</code> (карточки), <code>marketplace-api</code> (остатки)</td>
-</tr>
-<tr>
-<td>Продажи</td>
-<td>Отправления FBO и FBS</td>
-<td><code>/api/v1/supplier/sales</code>, <code>/api/v1/supplier/orders</code> — предварительные данные</td>
-</tr>
-<tr>
-<td>Возвраты</td>
-<td><code>/v1/returns/list</code></td>
-<td>Отдельный метод не зафиксирован; сверка по финансовым отчётам</td>
-</tr>
-<tr>
-<td>Финансы</td>
-<td><code>/v2/finance/realization</code>; <code>/v1/finance/accrual/*</code> (старый <code>/v3/finance/transaction/list</code> работает до 06.07.2026)</td>
-<td><code>/api/finance/v1/sales-reports/detailed</code> (вместо устаревшего <code>/api/v5/supplier/reportDetailByPeriod</code>)</td>
-</tr>
-<tr>
-<td>Дополнительно</td>
-<td>Вебхуки дополняют опрос (polling)</td>
-<td><code>seller-analytics-api</code> для аналитики</td>
-</tr>
-</tbody></table>
-<ul>
-<li><strong>Ozon:</strong> новые интеграции сразу используют <code>/v1/finance/accrual/*</code>; старый <code>/v3/finance/transaction/list</code> нужен только для периодов до 06.07.2026.</li>
-<li><strong>Wildberries:</strong> оперативные продажи предварительные, поэтому для прибыли и сверки используются финансовые отчёты реализации; расхождения фиксируются, а не перезаписываются.</li>
-<li><strong>Сверка:</strong> количество операций и контрольные суммы из <code>financial_operations</code> сравниваются с отчётами площадок; расхождения сохраняются для разбора.</li>
-</ul>
-<h2>7. Расширяемость</h2>
-<table>
-<thead>
-<tr>
-<th>Что добавляем</th>
-<th>Как встраивается</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>Новая площадка или импорт (CSV, 1С)</td>
-<td>Новый коннектор сохраняет ответы в <code>raw_payloads</code>; доменное ядро не меняется</td>
-</tr>
-<tr>
-<td>Закупки</td>
-<td>Заказы поставщикам ссылаются на <code>product</code> и при поступлении создают <code>receipt</code>, <code>receipt_line</code>, <code>stock_lot</code></td>
-</tr>
-<tr>
-<td>Склад (WMS)</td>
-<td><code>stock_movements</code> получает склад, зону и ячейку; добавляются перемещения и списания, FIFO не меняется</td>
-</tr>
-<tr>
-<td>Финансы</td>
-<td>Расширяются <code>financial_operations</code> и отчётность: платежи, налоги, закрытие периода</td>
-</tr>
-<tr>
-<td>ИИ-ассистенты</td>
-<td>Читают витрины и API через права доступа, без прямого доступа к первичным таблицам</td>
-</tr>
-</tbody></table>
-<p>Модули обмениваются событиями (<code>sale.created</code>, <code>receipt.created</code>, <code>fifo.recalculated</code>, <code>stock.changed</code>). Это позволяет позже вынести отдельный модуль в сервис без изменения модели данных.</p>
-<h2>8. Обоснование технических решений</h2>
+<h2>3. Краткое обоснование технических решений</h2>
 <table>
 <thead>
 <tr>
 <th>Решение</th>
-<th>Почему</th>
+<th>Кратко</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>PostgreSQL как целевая СУБД</td>
-<td>Нужны строгие транзакции для FIFO, уникальные индексы, хранение JSON и схемы</td>
+<td>Строгие транзакции для FIFO, уникальные индексы против дублей, хранение JSON и схемы</td>
 </tr>
 <tr>
 <td>Модульный монолит, а не микросервисы</td>
-<td>На текущем масштабе важнее целостность учёта и простота эксплуатации; обмен событиями оставляет путь к выделению сервисов</td>
-</tr>
-<tr>
-<td>Отдельная таблица <code>fifo_allocations</code></td>
-<td>Явная связь «строка продажи — партия — количество — себестоимость»: детализация для руководителя, прозрачные возвраты, полный пересчёт</td>
+<td>Целостность учёта и простая эксплуатация; обмен событиями оставляет путь к выделению сервисов</td>
 </tr>
 <tr>
 <td>Неизменяемые <code>raw_payloads</code> и пересчитываемые производные слои</td>
-<td>Сохранённый ответ площадки — доказательство получения; остатки, FIFO и витрины всегда можно пересчитать и сверить</td>
+<td>Ответ площадки — доказательство получения; остатки, FIFO и витрины всегда можно пересчитать и сверить</td>
+</tr>
+<tr>
+<td>Отдельная таблица <code>fifo_allocations</code></td>
+<td>Прозрачная связь «строка продажи — партия — себестоимость», корректные возвраты и полный пересчёт</td>
 </tr>
 <tr>
 <td>Целые копейки</td>
-<td>Исключают ошибки округления; перевод в рубли — только при отображении</td>
+<td>Без ошибок округления; рубли — только при отображении</td>
 </tr>
 <tr>
-<td><code>text</code> с <code>CHECK</code> вместо <code>ENUM</code></td>
-<td>Добавление площадок и категорий не требует миграции типа</td>
-</tr>
-<tr>
-<td><code>jsonb</code> только для сырых ответов и атрибутов листинга</td>
-<td>Ключевые поля вынесены в обычные колонки — так работают индексы, ограничения целостности и быстрые отчёты</td>
+<td><code>text</code> с <code>CHECK</code> и <code>jsonb</code> только для сырых данных</td>
+<td>Новые площадки и статусы без миграции типа; ключевые поля в обычных колонках для индексов и отчётов</td>
 </tr>
 <tr>
 <td>Защита от дублей на уровне БД</td>
-<td>Уникальные ключи и частичные индексы защищают от дублей при повторной обработке и параллельных загрузках</td>
+<td>Уникальные ключи и частичные индексы исключают дубли при повторной обработке и параллельных загрузках</td>
 </tr>
 <tr>
 <td>Разделение <code>expense</code> и <code>financial_operation</code></td>
-<td>Прибыль считается по явным расходам, финансовые операции — для сверки и выплат; двойного учёта нет</td>
+<td>Прибыль считается по явным расходам, финансовые операции — только для сверки и выплат</td>
 </tr>
 </tbody></table>
 <h2>Приложение А. PostgreSQL DDL</h2>

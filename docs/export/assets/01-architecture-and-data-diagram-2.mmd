@@ -1,34 +1,9 @@
-erDiagram
-    PRODUCT ||--o{ MARKETPLACE_LISTING : "привязка к площадке"
-    PRODUCT ||--o{ RECEIPT_LINE : "поступает"
-    PRODUCT ||--o{ STOCK_LOT : "хранится в партиях"
-    PRODUCT ||--o{ STOCK_MOVEMENT : "учитывается в движениях"
-    PRODUCT ||--o{ SALE_LINE : "продаётся"
-    PRODUCT ||--o{ RETURN_LINE : "возвращается"
-    PRODUCT |o--o{ EXPENSE : "расходы товара"
-
-    RECEIPT ||--|{ RECEIPT_LINE : "содержит"
-    RECEIPT_LINE ||--|| STOCK_LOT : "создаёт партию"
-    STOCK_LOT ||--o{ STOCK_MOVEMENT : "движения партии"
-
-    MARKETPLACE_LISTING |o--o{ SALE_LINE : "внешний ID продажи"
-    SALE ||--|{ SALE_LINE : "содержит"
-    SALE |o--o{ RETURN : "возврат по продаже"
-    RETURN ||--|{ RETURN_LINE : "содержит"
-    SALE_LINE |o--o{ RETURN_LINE : "возвращается"
-
-    SALE_LINE ||--o{ FIFO_ALLOCATION : "списывает партии"
-    RETURN_LINE |o--o{ FIFO_ALLOCATION : "восстанавливает партии"
-    STOCK_LOT ||--o{ FIFO_ALLOCATION : "источник себестоимости"
-
-    SALE |o--o{ EXPENSE : "расходы продажи"
-    SALE |o--o{ FINANCIAL_OPERATION : "начисления по продаже"
-    RETURN |o--o{ FINANCIAL_OPERATION : "начисления по возврату"
-    EXPENSE |o--o{ FINANCIAL_OPERATION : "связанная операция"
-
-    SYNC_RUN |o--o{ RAW_PAYLOAD : "получено в запуске"
-    RAW_PAYLOAD |o--o{ RECEIPT : "источник данных"
-    RAW_PAYLOAD |o--o{ SALE : "источник данных"
-    RAW_PAYLOAD |o--o{ RETURN : "источник данных"
-    RAW_PAYLOAD |o--o{ EXPENSE : "источник данных"
-    RAW_PAYLOAD |o--o{ FINANCIAL_OPERATION : "источник данных"
+flowchart LR
+    P["Планировщик: sync_runs"] --> C["Коннектор площадки"]
+    C -->|"запрос с учётом лимита"| API["API Ozon / Wildberries"]
+    API -->|"ответ"| RAW["raw_payloads: ответ как есть и его хэш"]
+    RAW --> N["Разбор ответа и сохранение без дублей"]
+    N --> D["Учётные таблицы: поступления, продажи, расходы, финансы"]
+    C -.->|"429 / 5xx / таймаут"| R["Повтор с нарастающей паузой: attempt, next_retry_at"]
+    R --> P
+    RAW -.->|"расхождение"| Q["Карантин: quarantined и причина"]

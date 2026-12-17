@@ -1,7 +1,34 @@
-flowchart LR
-    A["Ответ API сохранён в raw_payloads без изменений"] --> B["Разобранная операция: поступление, продажа, возврат или расход"]
-    B --> C{"Дата операции в прошлом?"}
-    C -- "нет" --> D["Применить операцию с текущей даты"]
-    C -- "да, задним числом" --> E["Определить минимальную затронутую дату"]
-    D --> E
-    E --> F["Транзакция: блокировка товаров и удаление рассчитанных записей с этой даты"]
+erDiagram
+    PRODUCT ||--o{ MARKETPLACE_LISTING : "привязка к площадке"
+    PRODUCT ||--o{ RECEIPT_LINE : "поступает"
+    PRODUCT ||--o{ STOCK_LOT : "хранится в партиях"
+    PRODUCT ||--o{ STOCK_MOVEMENT : "учитывается в движениях"
+    PRODUCT ||--o{ SALE_LINE : "продаётся"
+    PRODUCT ||--o{ RETURN_LINE : "возвращается"
+    PRODUCT |o--o{ EXPENSE : "расходы товара"
+
+    RECEIPT ||--|{ RECEIPT_LINE : "содержит"
+    RECEIPT_LINE ||--|| STOCK_LOT : "создаёт партию"
+    STOCK_LOT ||--o{ STOCK_MOVEMENT : "движения партии"
+
+    MARKETPLACE_LISTING |o--o{ SALE_LINE : "внешний ID продажи"
+    SALE ||--|{ SALE_LINE : "содержит"
+    SALE |o--o{ RETURN : "возврат по продаже"
+    RETURN ||--|{ RETURN_LINE : "содержит"
+    SALE_LINE |o--o{ RETURN_LINE : "возвращается"
+
+    SALE_LINE ||--o{ FIFO_ALLOCATION : "списывает партии"
+    RETURN_LINE |o--o{ FIFO_ALLOCATION : "восстанавливает партии"
+    STOCK_LOT ||--o{ FIFO_ALLOCATION : "источник себестоимости"
+
+    SALE |o--o{ EXPENSE : "расходы продажи"
+    SALE |o--o{ FINANCIAL_OPERATION : "начисления по продаже"
+    RETURN |o--o{ FINANCIAL_OPERATION : "начисления по возврату"
+    EXPENSE |o--o{ FINANCIAL_OPERATION : "связанная операция"
+
+    SYNC_RUN |o--o{ RAW_PAYLOAD : "получено в запуске"
+    RAW_PAYLOAD |o--o{ RECEIPT : "источник данных"
+    RAW_PAYLOAD |o--o{ SALE : "источник данных"
+    RAW_PAYLOAD |o--o{ RETURN : "источник данных"
+    RAW_PAYLOAD |o--o{ EXPENSE : "источник данных"
+    RAW_PAYLOAD |o--o{ FINANCIAL_OPERATION : "источник данных"
