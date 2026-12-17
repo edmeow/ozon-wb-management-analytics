@@ -5,11 +5,11 @@ import type { ColumnsType } from 'antd/es/table';
 import { calcMarginPct } from '@/lib/accounting';
 import { formatPercent, formatRub } from '@/lib/format';
 import type { Marketplace, MarketplaceReportItem } from '@/lib/types';
+import { useTableSort } from '@/lib/use-table-sort';
 
 interface MarketplacesTableProps {
   items: MarketplaceReportItem[];
   loading?: boolean;
-  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
@@ -25,8 +25,8 @@ const marginComparator = (a: MarketplaceReportItem, b: MarketplaceReportItem) =>
 export function MarketplacesTable({
   items,
   loading = false,
-  resetting = false,
 }: MarketplacesTableProps) {
+  const { applySortOrders, handleTableChange } = useTableSort<MarketplaceReportItem>();
   const columns: ColumnsType<MarketplaceReportItem> = [
     {
       title: 'Площадка',
@@ -101,11 +101,12 @@ export function MarketplacesTable({
 
   return (
     <Table<MarketplaceReportItem>
-      key={loading && resetting ? 'reset-loading' : 'table'}
+      key={loading ? 'loading' : 'idle'}
       rowKey="marketplace"
-      columns={columns}
+      columns={applySortOrders(columns)}
       dataSource={items}
       loading={loading}
+      onChange={handleTableChange}
       pagination={false}
       locale={{ emptyText: EMPTY_TEXT }}
       summary={() => (

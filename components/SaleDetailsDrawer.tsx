@@ -5,6 +5,7 @@ import { Alert, Col, Descriptions, Drawer, Row, Spin, Statistic, Table, Tag } fr
 import type { ColumnsType } from 'antd/es/table';
 import { apiFetch, ClientApiError } from '@/lib/client-api';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
+import type { SaleDetailsStore } from '@/lib/sale-details-store';
 import type {
   Marketplace,
   SaleDetailsAllocation,
@@ -15,6 +16,7 @@ interface SaleDetailsDrawerProps {
   saleId: number | null;
   stale?: boolean;
   resetting?: boolean;
+  detailsStore?: SaleDetailsStore;
   onClose: () => void;
 }
 
@@ -68,6 +70,7 @@ export function SaleDetailsDrawer({
   saleId,
   stale = false,
   resetting = false,
+  detailsStore,
   onClose,
 }: SaleDetailsDrawerProps) {
   const [data, setData] = useState<SaleDetailsResponse | null>(null);
@@ -84,11 +87,19 @@ export function SaleDetailsDrawer({
     }
 
     let cancelled = false;
-    setData(null);
+    const cached = detailsStore?.getCached(activeSaleId);
+    setData(cached ?? null);
     setError(null);
+    if (cached) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
 
-    apiFetch<SaleDetailsResponse>(`/api/sales/${activeSaleId}/details`)
+    const request = detailsStore
+      ? detailsStore.load(activeSaleId)
+      : apiFetch<SaleDetailsResponse>(`/api/sales/${activeSaleId}/details`);
+    request
       .then((response) => {
         if (cancelled) return;
         setData(response);
@@ -112,10 +123,16 @@ export function SaleDetailsDrawer({
     return () => {
       cancelled = true;
     };
-  }, [activeSaleId]);
+  }, [activeSaleId, detailsStore]);
 
   const renderBody = () => {
-    if (loading) {
+    if (
+      loading ||
+      (activeSaleId !== null &&
+        !data &&
+        !error &&
+        detailsStore?.isPending(activeSaleId) === true)
+    ) {
       return (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
           <Spin />

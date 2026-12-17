@@ -4,11 +4,11 @@ import { Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { formatDate, formatRub } from '@/lib/format';
 import type { StockItem, StockResponse } from '@/lib/types';
+import { useTableSort } from '@/lib/use-table-sort';
 
 interface StockTableProps {
   data: StockResponse;
   loading?: boolean;
-  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных на выбранную дату';
@@ -16,8 +16,8 @@ const EMPTY_TEXT = 'Нет данных на выбранную дату';
 export function StockTable({
   data,
   loading = false,
-  resetting = false,
 }: StockTableProps) {
+  const { applySortOrders, handleTableChange } = useTableSort<StockItem>();
   const columns: ColumnsType<StockItem> = [
     {
       title: 'Товар',
@@ -109,11 +109,12 @@ export function StockTable({
 
   return (
     <Table<StockItem>
-      key={loading && resetting ? 'reset-loading' : 'table'}
+      key={loading ? 'loading' : 'idle'}
       rowKey={(item) => `${item.lot_id}`}
-      columns={columns}
+      columns={applySortOrders(columns)}
       dataSource={data.items}
       loading={loading}
+      onChange={handleTableChange}
       pagination={false}
       locale={{ emptyText: EMPTY_TEXT }}
       scroll={{ x: 'max-content' }}

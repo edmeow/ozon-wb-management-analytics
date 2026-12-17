@@ -6,6 +6,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { calcMarginPct } from '@/lib/accounting';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
 import type { Marketplace, ProductReportItem, SaleItem } from '@/lib/types';
+import { useTableSort } from '@/lib/use-table-sort';
 
 interface ProductsTableProps {
   items: ProductReportItem[];
@@ -112,6 +113,9 @@ export function ProductsTable({
 }: ProductsTableProps) {
   const [selectedProduct, setSelectedProduct] = useState<ProductReportItem | null>(null);
   const drilldownBlocked = stale || resetting;
+  const { applySortOrders, handleTableChange } = useTableSort<ProductReportItem>({
+    profit_kop: 'descend',
+  });
 
   useEffect(() => {
     if (stale) setSelectedProduct(null);
@@ -177,7 +181,6 @@ export function ProductsTable({
       dataIndex: 'profit_kop',
       key: 'profit_kop',
       align: 'right',
-      defaultSortOrder: 'descend',
       sorter: (a, b) => a.profit_kop - b.profit_kop,
       render: (value: number) => formatRub(value),
     },
@@ -248,11 +251,12 @@ export function ProductsTable({
   return (
     <>
       <Table<ProductReportItem>
-        key={loading && resetting ? 'reset-loading' : 'table'}
+        key={loading ? 'loading' : 'idle'}
         rowKey="product_id"
-        columns={columns}
+        columns={applySortOrders(columns)}
         dataSource={items}
         loading={loading}
+        onChange={handleTableChange}
         pagination={false}
         locale={{ emptyText: EMPTY_TEXT }}
         scroll={{ x: 1100 }}

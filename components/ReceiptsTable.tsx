@@ -4,11 +4,11 @@ import { Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { formatDate, formatRub } from '@/lib/format';
 import type { ReceiptItem } from '@/lib/types';
+import { useTableSort } from '@/lib/use-table-sort';
 
 interface ReceiptsTableProps {
   items: ReceiptItem[];
   loading?: boolean;
-  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
@@ -16,8 +16,8 @@ const EMPTY_TEXT = 'Нет данных за выбранный период';
 export function ReceiptsTable({
   items,
   loading = false,
-  resetting = false,
 }: ReceiptsTableProps) {
+  const { applySortOrders, handleTableChange } = useTableSort<ReceiptItem>();
   const columns: ColumnsType<ReceiptItem> = [
     {
       title: 'Дата',
@@ -78,11 +78,12 @@ export function ReceiptsTable({
 
   return (
     <Table<ReceiptItem>
-      key={loading && resetting ? 'reset-loading' : 'table'}
+      key={loading ? 'loading' : 'idle'}
       rowKey={(item) => `${item.id}-${item.lot_id}`}
-      columns={columns}
+      columns={applySortOrders(columns)}
       dataSource={items}
       loading={loading}
+      onChange={handleTableChange}
       pagination={false}
       locale={{ emptyText: EMPTY_TEXT }}
       scroll={{ x: 'max-content' }}

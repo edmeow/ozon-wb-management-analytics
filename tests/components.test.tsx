@@ -1445,6 +1445,39 @@ describe('DashboardClient reset', () => {
       expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
     });
   });
+
+  it('preserves the selected sale sort across a reset snapshot refresh', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(mockReadableDashboard());
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    const dateHeader = Array.from(
+      document.querySelectorAll<HTMLElement>('.ant-table-thead th'),
+    ).find((header) => header.textContent?.includes('Дата'));
+    expect(dateHeader).toBeDefined();
+    fireEvent.click(dateHeader!);
+    fireEvent.click(dateHeader!);
+
+    const saleRows = () =>
+      Array.from(document.querySelectorAll('.ant-table-tbody tr.ant-table-row')).map(
+        (row) => row.textContent ?? '',
+      );
+    await waitFor(() => {
+      const rows = saleRows();
+      expect(rows[0]).toContain('OZ-002');
+      expect(rows[1]).toContain('OZ-001');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
+    });
+
+    const rows = saleRows();
+    expect(rows[0]).toContain('OZ-002');
+    expect(rows[1]).toContain('OZ-001');
+  });
 });
 
 describe('DashboardClient single loading indicator', () => {
@@ -1467,11 +1500,27 @@ describe('DashboardClient single loading indicator', () => {
     });
     expect(visibleSpinCount()).toBe(1);
 
+    const spinnerCounts: number[] = [];
+    const observer = new MutationObserver(() => {
+      spinnerCounts.push(visibleSpinCount());
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
     changePeriod(2, 7);
 
     await waitFor(() => {
       expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    observer.disconnect();
+    expect(spinnerCounts.length).toBeGreaterThan(0);
+    expect(spinnerCounts.every((count) => count === 1)).toBe(true);
     expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).toBeNull();
     expect(visibleSpinCount()).toBe(1);
 
@@ -1573,7 +1622,9 @@ describe('DashboardClient single loading indicator', () => {
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith('/api/sales/3/details', expect.anything());
     });
+    expect(document.querySelectorAll('.ant-table-expanded-row')).toHaveLength(2);
     expect(document.querySelectorAll('.ant-table-expanded-row .ant-spin-spinning')).toHaveLength(1);
+    expect(screen.getAllByText('Загрузка…')).toHaveLength(1);
     expect(visibleSpinCount()).toBe(1);
 
     await act(async () => {
@@ -1584,7 +1635,55 @@ describe('DashboardClient single loading indicator', () => {
       secondDetails.resolve(jsonResponse(saleDetails(3, '2025-12-01', 55000)));
       await secondDetails.promise;
     });
+    expect(document.querySelectorAll('.ant-table-expanded-row')).toHaveLength(2);
+    expect(document.querySelectorAll('.ant-table-expanded-row .ant-spin-spinning')).toHaveLength(0);
+    expect(screen.getAllByText('Комиссия').length).toBeGreaterThanOrEqual(2);
     expect(visibleSpinCount()).toBe(0);
+  });
+
+  it('reuses a pending inline details request when the sale drawer opens', async () => {
+    const detailsRequest = deferred<Response>();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') return detailsRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+    const detailButtons = Array.from(document.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    expect(detailButtons.length).toBeGreaterThan(0);
+    fireEvent.click(detailButtons[0]);
+    expect(screen.getByText('Детализация продажи')).toBeInTheDocument();
+    expect(document.querySelectorAll('.ant-table-expanded-row .ant-spin-spinning')).toHaveLength(0);
+    expect(document.querySelector('.ant-drawer .ant-spin-spinning')).not.toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+    expect(
+      fetchSpy.mock.calls.filter(
+        ([input]) => String(input) === '/api/sales/1/details',
+      ),
+    ).toHaveLength(1);
+
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+    });
+    const drawer = screen.getByText('Детализация продажи').closest('.ant-drawer') as HTMLElement;
+    await waitFor(() => {
+      expect(within(drawer).getByText('Расходы')).toBeInTheDocument();
+    });
+    expect(
+      fetchSpy.mock.calls.filter(
+        ([input]) => String(input) === '/api/sales/1/details',
+      ),
+    ).toHaveLength(1);
   });
 
 });
@@ -1991,6 +2090,21 @@ describe('DashboardClient reset fencing', () => {
     await waitFor(() => {
       expect(stockCalls).toBe(1);
     });
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+
+    const spinnerCounts: number[] = [];
+    const observer = new MutationObserver(() => {
+      spinnerCounts.push(visibleSpinCount());
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
@@ -1998,6 +2112,12 @@ describe('DashboardClient reset fencing', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Дата остатков')).toBeDisabled();
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    observer.disconnect();
+    expect(spinnerCounts.length).toBeGreaterThan(0);
+    expect(spinnerCounts.every((count) => count === 1)).toBe(true);
     expect(screen.getByText('На дату').closest('button')).toBeDisabled();
 
     await act(async () => {

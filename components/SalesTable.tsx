@@ -6,18 +6,22 @@ import { Alert, Button, Descriptions, Space, Spin, Table, Tag, Typography } from
 import type { ColumnsType } from 'antd/es/table';
 import { apiFetch } from '@/lib/client-api';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
+import type { SaleDetailsStore } from '@/lib/sale-details-store';
 import type {
   Marketplace,
   SaleDetailsAllocation,
   SaleDetailsResponse,
   SaleItem,
 } from '@/lib/types';
+import { useTableSort } from '@/lib/use-table-sort';
 
 interface SalesTableProps {
   items: SaleItem[];
   loading?: boolean;
   stale?: boolean;
   resetting?: boolean;
+  openSaleId?: number | null;
+  detailsStore?: SaleDetailsStore;
   onOpenDetails: (saleId: number) => void;
 }
 
@@ -69,6 +73,8 @@ export function SalesTable({
   loading = false,
   stale = false,
   resetting = false,
+  openSaleId = null,
+  detailsStore,
   onOpenDetails,
 }: SalesTableProps) {
   const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
@@ -76,6 +82,7 @@ export function SalesTable({
   const [detailsLoading, setDetailsLoading] = useState<Record<number, boolean>>({});
   const [detailsErrors, setDetailsErrors] = useState<Record<number, string>>({});
   const [activeDetailsId, setActiveDetailsId] = useState<number | null>(null);
+  const { applySortOrders, handleTableChange } = useTableSort<SaleItem>();
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
   const requestTokensRef = useRef<Record<number, number>>({});
@@ -109,7 +116,10 @@ export function SalesTable({
       return next;
     });
     try {
-      const data = await apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
+      const request = detailsStore
+        ? detailsStore.load(saleId)
+        : apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
+      const data = await request;
       if (!isCurrent()) return;
       setDetailsCache((prev) => ({ ...prev, [saleId]: data }));
       setDetailsLoading((prev) => ({ ...prev, [saleId]: false }));
@@ -126,7 +136,7 @@ export function SalesTable({
   const handleExpand = (expanded: boolean, record: SaleItem) => {
     if (stale || resetting) return;
     setExpandedRowKeys((prev) =>
-      expanded ? [record.id] : prev.filter((key) => key !== record.id),
+      expanded ? [...prev, record.id] : prev.filter((key) => key !== record.id),
     );
     setActiveDetailsId((prev) => (expanded ? record.id : prev === record.id ? null : prev));
     if (expanded && !detailsCache[record.id]) {
@@ -150,7 +160,20 @@ export function SalesTable({
       );
     }
     if (isLoading || !entry) {
-      if (activeDetailsId !== record.id) return null;
+      const pendingExpandedIds = expandedRowKeys
+        .map((key) => Number(key))
+        .filter((id) => detailsLoading[id] === true);
+      const activeSpinnerId =
+        openSaleId === null
+          ? pendingExpandedIds.includes(activeDetailsId ?? -1)
+            ? activeDetailsId
+            : (pendingExpandedIds[0] ?? null)
+          : null;
+      if (activeSpinnerId !== record.id) {
+        return isLoading ? (
+          <Typography.Text type="secondary">Загрузка…</Typography.Text>
+        ) : null;
+      }
       return (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
           <Spin />
@@ -308,11 +331,12 @@ export function SalesTable({
 
   return (
     <Table<SaleItem>
-      key={loading && resetting ? 'reset-loading' : 'table'}
+      key={loading ? 'loading' : 'idle'}
       rowKey="id"
-      columns={columns}
+      columns={applySortOrders(columns)}
       dataSource={items}
       loading={loading}
+      onChange={handleTableChange}
       pagination={false}
       locale={{ emptyText: EMPTY_TEXT }}
       scroll={{ x: 'max-content' }}

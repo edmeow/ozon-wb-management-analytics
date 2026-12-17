@@ -18,6 +18,7 @@ import { SalesTable } from '@/components/SalesTable';
 import { StockTable } from '@/components/StockTable';
 import { apiFetch } from '@/lib/client-api';
 import { formatDate } from '@/lib/format';
+import { createSaleDetailsStore } from '@/lib/sale-details-store';
 import type {
   InitialDashboardData,
   Period,
@@ -94,10 +95,19 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const stockSeqRef = useRef(0);
   const periodRef = useRef<Period>(initialData.dashboard.period);
   const stockDateRef = useRef<string | null>(initialStockDate);
+  const saleDetailsStoreRef = useRef<ReturnType<typeof createSaleDetailsStore> | null>(null);
+  if (saleDetailsStoreRef.current === null) {
+    saleDetailsStoreRef.current = createSaleDetailsStore();
+  }
+  const saleDetailsStore = saleDetailsStoreRef.current;
 
   useEffect(() => {
     setStockDateInput(stockDate ? dayjs(stockDate) : null);
   }, [stockDate]);
+
+  useEffect(() => {
+    saleDetailsStore.clear();
+  }, [saleDetailsStore, sales, viewStale]);
 
   const refreshAll = async (
     from?: string | null,
@@ -288,10 +298,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                   key: 'overview',
                   label: 'Обзор',
                   children: (
-                    <Spin
-                      key={loading && resetting ? 'reset-loading' : 'overview'}
-                      spinning={loading}
-                    >
+                    <Spin key={loading ? 'loading' : 'idle'} spinning={loading}>
                       <OverviewTab
                         products={products.items}
                         marketplaces={marketplaces.items}
@@ -317,11 +324,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                   key: 'marketplaces',
                   label: 'Маркетплейсы',
                   children: (
-                    <MarketplacesTable
-                      items={marketplaces.items}
-                      loading={loading}
-                      resetting={resetting}
-                    />
+                    <MarketplacesTable items={marketplaces.items} loading={loading} />
                   ),
                 },
                 {
@@ -356,6 +359,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                                 loading={loading}
                                 stale={viewStale}
                                 resetting={resetting}
+                                openSaleId={saleDetailsId}
+                                detailsStore={saleDetailsStore}
                                 onOpenDetails={handleOpenSaleDetails}
                               />
                             ),
@@ -364,11 +369,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                             key: 'receipts',
                             label: 'Поступления',
                             children: (
-                              <ReceiptsTable
-                                items={receipts.items}
-                                loading={loading}
-                                resetting={resetting}
-                              />
+                              <ReceiptsTable items={receipts.items} loading={loading} />
                             ),
                           },
                         ]}
@@ -415,11 +416,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                           description={stockError}
                         />
                       )}
-                      <StockTable
-                        data={stock}
-                        loading={loading || stockLoading}
-                        resetting={resetting}
-                      />
+                      <StockTable data={stock} loading={loading || stockLoading} />
                     </Space>
                   ),
                 },
@@ -432,6 +429,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         saleId={saleDetailsId}
         stale={viewStale}
         resetting={resetting}
+        detailsStore={saleDetailsStore}
         onClose={() => setSaleDetailsId(null)}
       />
       <ReceiptFormModal
