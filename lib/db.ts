@@ -71,40 +71,44 @@ function insertSeed(db: Database.Database): void {
     INSERT INTO receipts (id, receipt_number, supplier, occurred_at) VALUES (?, ?, ?, ?)
   `);
   const insertLot = db.prepare(`
-    INSERT INTO stock_lots (receipt_id, product_id, lot_date, quantity_received, unit_cost_kop)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO stock_lots (id, receipt_id, product_id, lot_date, quantity_received, unit_cost_kop)
+    VALUES (?, ?, ?, ?, ?, ?)
   `);
-  for (const receipt of seed.receipts) {
+  seed.receipts.forEach((receipt, index) => {
+    const lotId = index + 1;
     insertReceipt.run(receipt.id, receipt.receipt_number, receipt.supplier, receipt.occurred_at);
     insertLot.run(
+      lotId,
       receipt.id,
       receipt.product_id,
       receipt.occurred_at,
       receipt.quantity,
       receipt.unit_cost_kop,
     );
-  }
+  });
 
   const insertSale = db.prepare(`
     INSERT INTO sales (id, marketplace, sale_number, occurred_at) VALUES (?, ?, ?, ?)
   `);
   const insertSaleLine = db.prepare(`
-    INSERT INTO sale_lines (sale_id, product_id, quantity, unit_price_kop) VALUES (?, ?, ?, ?)
+    INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop) VALUES (?, ?, ?, ?, ?)
   `);
   const insertExpenses = db.prepare(`
-    INSERT INTO expenses (sale_id, commission_kop, logistics_kop, advertising_kop)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop)
+    VALUES (?, ?, ?, ?, ?)
   `);
-  for (const sale of seed.sales) {
+  seed.sales.forEach((sale, index) => {
+    const saleLineId = index + 1;
     insertSale.run(sale.id, sale.marketplace, sale.sale_number, sale.occurred_at);
-    insertSaleLine.run(sale.id, sale.product_id, sale.quantity, sale.unit_price_kop);
+    insertSaleLine.run(saleLineId, sale.id, sale.product_id, sale.quantity, sale.unit_price_kop);
     insertExpenses.run(
+      saleLineId,
       sale.id,
       sale.expenses.commission_kop,
       sale.expenses.logistics_kop,
       sale.expenses.advertising_kop,
     );
-  }
+  });
 
   recalculateFifo(db);
 }
@@ -142,15 +146,18 @@ export function seedDb(db: Database.Database): SeedCounts {
     insertSeed(db);
     return getCounts(db);
   });
-  return run();
+  return run.immediate();
 }
 
 export function initDb(db: Database.Database): void {
   db.exec(readSchema());
-  const { n } = db.prepare('SELECT COUNT(*) AS n FROM products').get() as { n: number };
-  if (n === 0) {
-    seedDb(db);
-  }
+  const run = db.transaction(() => {
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM products').get() as { n: number };
+    if (n === 0) {
+      insertSeed(db);
+    }
+  });
+  run.immediate();
 }
 
 export function createDb(dbPath: string): Database.Database {
