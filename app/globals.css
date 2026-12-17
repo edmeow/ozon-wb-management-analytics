@@ -546,24 +546,10 @@ body {
   gap: 10px;
   height: 100%;
   padding: 20px;
-  border-top: 4px solid transparent;
 }
 
 .expim-kpi-card--primary .expim-kpi-card__inner {
-  border-top-color: var(--expim-orange);
   background: linear-gradient(180deg, #FFF7F2 0%, #FFFFFF 58%);
-}
-
-.expim-kpi-card--positive .expim-kpi-card__inner {
-  border-top-color: var(--expim-success);
-}
-
-.expim-kpi-card--negative .expim-kpi-card__inner {
-  border-top-color: var(--expim-danger);
-}
-
-.expim-kpi-card--stock .expim-kpi-card__inner {
-  border-top-color: var(--expim-graphite);
 }
 
 .expim-kpi-card__top {
