@@ -1,0 +1,106 @@
+import type { ThemeConfig } from 'antd';
+
+export const EXPIM_COLORS = {
+  primary: '#F15A24',
+  primaryHover: '#D94A16',
+  primarySoft: '#FFF1EA',
+  black: '#0B0B0F',
+  graphite: '#17171C',
+  canvas: '#F4F2EE',
+  surface: '#FFFFFF',
+  border: '#E8E3DC',
+  ink: '#1F1D1A',
+  muted: '#736D65',
+  success: '#1E9E62',
+  danger: '#D14343',
+} as const;
+
+const FONT_FAMILY = [
+  'Manrope',
+  'Inter',
+  '-apple-system',
+  'BlinkMacSystemFont',
+  '"Segoe UI"',
+  'Roboto',
+  '"Helvetica Neue"',
+  'Arial',
+  'sans-serif',
+].join(', ');
+
+export const EXPIM_THEME: ThemeConfig = {
+  token: {
+    colorPrimary: EXPIM_COLORS.primary,
+    colorPrimaryHover: EXPIM_COLORS.primaryHover,
+    colorPrimaryActive: EXPIM_COLORS.primaryHover,
+    colorPrimaryBg: EXPIM_COLORS.primarySoft,
+    colorInfo: EXPIM_COLORS.primary,
+    colorLink: EXPIM_COLORS.primary,
+    colorLinkHover: EXPIM_COLORS.primaryHover,
+    colorSuccess: EXPIM_COLORS.success,
+    colorError: EXPIM_COLORS.danger,
+    colorBgLayout: EXPIM_COLORS.canvas,
+    colorBgContainer: EXPIM_COLORS.surface,
+    colorText: EXPIM_COLORS.ink,
+    colorTextSecondary: EXPIM_COLORS.muted,
+    colorBorder: EXPIM_COLORS.border,
+    colorBorderSecondary: EXPIM_COLORS.border,
+    borderRadius: 12,
+    borderRadiusLG: 16,
+    borderRadiusSM: 8,
+    fontFamily: FONT_FAMILY,
+    fontSize: 14,
+    controlHeight: 40,
+  },
+  components: {
+    Button: {
+      fontWeight: 600,
+      primaryShadow: 'none',
+      defaultShadow: 'none',
+      dangerShadow: 'none',
+      borderRadius: 10,
+      controlHeight: 40,
+    },
+    Card: {
+      headerBg: EXPIM_COLORS.surface,
+      borderRadiusLG: 16,
+      bodyPadding: 20,
+    },
+    Table: {
+      headerBg: '#FAF8F5',
+      headerColor: EXPIM_COLORS.ink,
+      headerSplitColor: 'transparent',
+      rowHoverBg: '#FFF8F4',
+      borderColor: EXPIM_COLORS.border,
+    },
+    Tabs: {
+      itemColor: EXPIM_COLORS.muted,
+      itemSelectedColor: EXPIM_COLORS.primary,
+      itemHoverColor: EXPIM_COLORS.primaryHover,
+      inkBarColor: EXPIM_COLORS.primary,
+      titleFontSize: 14,
+    },
+    Input: {
+      hoverBorderColor: EXPIM_COLORS.primaryHover,
+      activeBorderColor: EXPIM_COLORS.primary,
+      activeShadow: '0 0 0 2px rgba(241, 90, 36, 0.12)',
+      borderRadius: 10,
+    },
+    Modal: {
+      headerBg: EXPIM_COLORS.surface,
+      titleColor: EXPIM_COLORS.ink,
+      titleFontSize: 18,
+      contentBg: EXPIM_COLORS.surface,
+      footerBg: EXPIM_COLORS.surface,
+    },
+    Drawer: {
+      footerPaddingBlock: 16,
+      footerPaddingInline: 24,
+    },
+    Descriptions: {
+      labelBg: '#FAF8F5',
+      labelColor: EXPIM_COLORS.muted,
+      titleColor: EXPIM_COLORS.ink,
+      titleMarginBottom: 12,
+    },
+  },
+};

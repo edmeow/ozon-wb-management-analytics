@@ -4,7 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { App, ConfigProvider } from 'antd';
 import dayjs from 'dayjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AppFooter } from '@/components/AppFooter';
 import { AppHeader } from '@/components/AppHeader';
+import { ExpimLogo } from '@/components/brand/ExpimLogo';
 import { DashboardClient } from '@/components/DashboardClient';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
@@ -13,8 +15,10 @@ import { ReceiptFormModal } from '@/components/ReceiptFormModal';
 import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
 import { SaleFormModal } from '@/components/SaleFormModal';
 import { SalesTable } from '@/components/SalesTable';
+import { Sidebar } from '@/components/Sidebar';
 import { StockTable } from '@/components/StockTable';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
+import { EXPIM_THEME } from '@/lib/theme';
 import type {
   DashboardResponse,
   MarketplaceReportItem,
@@ -206,6 +210,75 @@ describe('AppHeader locale', () => {
 
     expect(dayjs.locale()).toBe('ru');
     expect(dayjs('2025-12-01').format('MMMM')).toBe('декабрь');
+  });
+});
+
+describe('EXPIM brand foundation', () => {
+  it('renders the logo image with alt/title and wordmark', () => {
+    render(<ExpimLogo variant="light" size={36} />);
+
+    const image = screen.getByRole('img', { name: 'EXPIM' });
+    expect(image).toHaveAttribute('src', '/expim-logo.jpg');
+    expect(image).toHaveAttribute('title', 'EXPIM');
+    expect(screen.getByText('EXPIM')).toHaveClass('expim-logo__wordmark');
+    expect(image.closest('.expim-logo')).toHaveClass('expim-logo--light');
+  });
+
+  it('can hide the wordmark', () => {
+    render(<ExpimLogo variant="dark" showWordmark={false} />);
+
+    expect(screen.queryByText('EXPIM')).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'EXPIM' }).closest('.expim-logo')).toHaveClass(
+      'expim-logo--dark',
+    );
+  });
+
+  it('renders sidebar links, active state, Telegram link and navigation callback', () => {
+    const onNavigate = vi.fn();
+    render(<Sidebar activePath="/products" onNavigate={onNavigate} />);
+
+    const rows: Array<[string, string]> = [
+      ['Обзор', '/'],
+      ['Товары', '/products'],
+      ['Маркетплейсы', '/marketplaces'],
+      ['Операции', '/operations'],
+      ['Остатки', '/stock'],
+    ];
+    for (const [label, href] of rows) {
+      const link = screen.getByRole('link', { name: label });
+      expect(link).toHaveAttribute('href', href);
+    }
+
+    const active = screen.getByRole('link', { name: 'Товары' });
+    expect(active).toHaveAttribute('aria-current', 'page');
+    expect(active).toHaveClass('app-sidebar__link--active');
+    expect(screen.getByRole('link', { name: 'Обзор' })).not.toHaveAttribute('aria-current');
+
+    const telegram = screen.getByRole('link', { name: 'Telegram-канал EXPIM' });
+    expect(telegram).toHaveAttribute('href', 'https://t.me/expiminfo');
+
+    const operationsLink = screen.getByRole('link', { name: 'Операции' });
+    operationsLink.addEventListener('click', (event) => event.preventDefault(), { once: true });
+    fireEvent.click(operationsLink);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders footer brand, demo note and Telegram link', () => {
+    render(<AppFooter />);
+
+    expect(screen.getByText('© 2026 EXPIM')).toBeInTheDocument();
+    expect(screen.getByText('Управленческая аналитика')).toBeInTheDocument();
+    expect(screen.getByText(/Демо-прототип/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Telegram-канал EXPIM' })).toHaveAttribute(
+      'href',
+      'https://t.me/expiminfo',
+    );
+  });
+
+  it('maps brand palette tokens in the Antd theme', () => {
+    expect(EXPIM_THEME.token?.colorPrimary).toBe('#F15A24');
+    expect(EXPIM_THEME.token?.colorBgLayout).toBe('#F4F2EE');
+    expect(EXPIM_THEME.token?.borderRadius).toBe(12);
   });
 });
 
@@ -1764,6 +1837,12 @@ describe('DashboardClient single loading indicator', () => {
       expect(screen.getByText('Продажа не найдена')).toBeInTheDocument();
     });
     expect(detailsCalls).toBe(2);
+
+    const reopenCloseButton = document.querySelector('.ant-drawer-close') as HTMLElement;
+    fireEvent.click(reopenCloseButton);
+    await act(async () => {
+      await Promise.resolve();
+    });
   });
 
   it('keeps a single indicator when closing the drawer during a pending details request', async () => {
@@ -1817,6 +1896,9 @@ describe('DashboardClient single loading indicator', () => {
     await act(async () => {
       detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
       await detailsRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText('Расходы').length).toBeGreaterThan(0);
     });
   });
 });
