@@ -927,6 +927,13 @@ describe('DashboardClient stock requests', () => {
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-07', expect.anything());
     });
+    const applyStockDate = screen.getByRole('button', { name: 'На дату' });
+    expect(applyStockDate).toBeDisabled();
+    expect(applyStockDate).not.toHaveClass('ant-btn-loading');
+    expect(applyStockDate.querySelector('.ant-btn-loading-icon')).toBeNull();
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
 
     changePeriod(2, 7);
 
@@ -1299,7 +1306,13 @@ describe('DashboardClient reset', () => {
     expect(retry).toBeDisabled();
     expect(retry).not.toHaveClass('ant-btn-loading');
     expect(retry.querySelector('.ant-btn-loading-icon')).toBeNull();
-    expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    const resetButton = screen.getByRole('button', { name: 'Сбросить данные' });
+    expect(resetButton).toBeDisabled();
+    expect(resetButton).not.toHaveClass('ant-btn-loading');
+    expect(resetButton.querySelector('.ant-btn-loading-icon')).toBeNull();
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
 
     await act(async () => {
       snapshotRequest.resolve(jsonResponse(makeSnapshot()));
@@ -1590,9 +1603,10 @@ describe('Russian decimal separator in money fields', () => {
 
       selectOption('Площадка', 'Wildberries');
       selectOption('Товар', 'Товар Б (B)');
-      fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
-        target: { value },
-      });
+      const price = screen.getByLabelText('Цена продажи за единицу, ₽') as HTMLInputElement;
+      fireEvent.change(price, { target: { value } });
+      fireEvent.blur(price);
+      expect(price).toHaveValue(value);
       fireEvent.change(screen.getByLabelText('Комиссия, ₽'), { target: { value: '1,23' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
 
@@ -1626,9 +1640,10 @@ describe('Russian decimal separator in money fields', () => {
 
       selectOption('Товар', 'Товар Б (B)');
       fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '2' } });
-      fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
-        target: { value },
-      });
+      const cost = screen.getByLabelText('Цена закупки за единицу, ₽') as HTMLInputElement;
+      fireEvent.change(cost, { target: { value } });
+      fireEvent.blur(cost);
+      expect(cost).toHaveValue(value);
       fireEvent.change(screen.getByLabelText('Номер поступления'), {
         target: { value: ' P-1 ' },
       });
@@ -1935,7 +1950,7 @@ async function expectFieldError(label: string, message: string): Promise<void> {
 }
 
 describe('Form raw numeric validation', () => {
-  it.each(['1,5', '1,0000000000000001', '0', '1000001'])(
+  it.each(['1,5', '1,0000000000000001', '0', '-1', '1000001'])(
     'SaleFormModal rejects quantity %s on blur then submit without posting',
     async (value) => {
       const fetchSpy = vi
@@ -1959,7 +1974,7 @@ describe('Form raw numeric validation', () => {
     },
   );
 
-  it.each(['1,5', '1,0000000000000001', '0', '1000001'])(
+  it.each(['1,5', '1,0000000000000001', '0', '-1', '1000001'])(
     'ReceiptFormModal rejects quantity %s on blur then submit without posting',
     async (value) => {
       const fetchSpy = vi
@@ -1985,6 +2000,7 @@ describe('Form raw numeric validation', () => {
   it.each([
     ['-5', 'Цена не может быть отрицательной'],
     ['-0,001', 'Цена не может быть отрицательной'],
+    ['12,345', 'Введите число не более чем с двумя знаками после запятой'],
     ['10000000,001', 'Цена не может быть больше 10 000 000 ₽'],
   ])(
     'SaleFormModal rejects price %s on blur then submit without clamping or rounding',
@@ -2010,6 +2026,7 @@ describe('Form raw numeric validation', () => {
   it.each([
     ['-5', 'Цена не может быть отрицательной'],
     ['-0,001', 'Цена не может быть отрицательной'],
+    ['12,345', 'Введите число не более чем с двумя знаками после запятой'],
     ['10000000,001', 'Цена не может быть больше 10 000 000 ₽'],
   ])(
     'ReceiptFormModal rejects unit cost %s on blur then submit without clamping or rounding',
@@ -2031,9 +2048,15 @@ describe('Form raw numeric validation', () => {
     },
   );
 
-  it.each(['-1', '-0,001', '10000000,001'])(
+  it.each([
+    ['-5', 'Сумма не может быть отрицательной'],
+    ['-1', 'Сумма не может быть отрицательной'],
+    ['-0,001', 'Сумма не может быть отрицательной'],
+    ['12,345', 'Введите число не более чем с двумя знаками после запятой'],
+    ['10000000,001', 'Сумма не может быть больше 10 000 000 ₽'],
+  ])(
     'SaleFormModal rejects optional expense %s on blur then submit without clamping',
-    async (value) => {
+    async (value, message) => {
       const fetchSpy = vi
         .spyOn(globalThis, 'fetch')
         .mockResolvedValue(jsonResponse({ ok: true }, 201));
@@ -2050,15 +2073,47 @@ describe('Form raw numeric validation', () => {
       expect(commission).toHaveValue(value);
       fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
 
-      await expectFieldError(
-        'Комиссия, ₽',
-        value.startsWith('-')
-          ? 'Сумма не может быть отрицательной'
-          : 'Сумма не может быть больше 10 000 000 ₽',
-      );
+      await expectFieldError('Комиссия, ₽', message);
       expect(fetchSpy).not.toHaveBeenCalled();
     },
   );
+
+  it('SaleFormModal treats a cleared optional expense as 0', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ok: true }, 201));
+    const onSuccess = vi.fn();
+    renderSaleModal({ onSuccess });
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    const commission = screen.getByLabelText('Комиссия, ₽') as HTMLInputElement;
+    fireEvent.change(commission, { target: { value: '5' } });
+    fireEvent.change(commission, { target: { value: '' } });
+    fireEvent.blur(commission);
+    expect(commission).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/sales');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      marketplace: 'wb',
+      occurred_at: '2025-12-08',
+      product_id: 2,
+      quantity: 1,
+      unit_price_kop: 120000,
+      expenses: {
+        commission_kop: 0,
+        logistics_kop: 0,
+        advertising_kop: 0,
+      },
+    });
+  });
 });
 
 describe('DashboardClient stale view after committed sale', () => {

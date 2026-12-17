@@ -84,7 +84,7 @@ export function AppHeader({
           onConfirm={onReset}
           disabled={busy}
         >
-          <Button danger loading={resetting} disabled={loading}>
+          <Button danger disabled={busy}>
             Сбросить данные
           </Button>
         </Popconfirm>

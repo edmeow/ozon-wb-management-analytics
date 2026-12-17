@@ -375,9 +375,12 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                         <Button
                           type="primary"
                           onClick={() => void handleApplyStockDate()}
-                          loading={stockLoading}
                           disabled={
-                            !stockDateInput || loading || resetting || viewStale
+                            !stockDateInput ||
+                            loading ||
+                            stockLoading ||
+                            resetting ||
+                            viewStale
                           }
                         >
                           На дату
