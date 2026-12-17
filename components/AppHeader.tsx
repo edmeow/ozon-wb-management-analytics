@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, DatePicker, Layout, Popconfirm, Space, Typography } from 'antd';
+import { Button, DatePicker, Layout, Popconfirm, Space, Spin, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -84,7 +84,11 @@ export function AppHeader({
           onConfirm={onReset}
           disabled={busy}
         >
-          <Button danger disabled={busy}>
+          <Button
+            danger
+            disabled={busy}
+            icon={resetting ? <Spin size="small" aria-hidden="true" /> : undefined}
+          >
             Сбросить данные
           </Button>
         </Popconfirm>

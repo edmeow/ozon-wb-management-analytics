@@ -1326,6 +1326,99 @@ describe('DashboardClient reset', () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it('shows exactly one loading indicator during reset POST and the following snapshot', async () => {
+    const resetRequest = deferred<Response>();
+    const snapshotRequest = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/reset' && init?.method === 'POST') return resetRequest.promise;
+      if (url.startsWith('/api/snapshot')) return snapshotRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    const resetButtonDuringPost = screen.getByRole('button', { name: 'Сбросить данные' });
+    expect(resetButtonDuringPost).toBeDisabled();
+    expect(resetButtonDuringPost.querySelector('.ant-spin-spinning')).not.toBeNull();
+    expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      resetRequest.resolve(
+        jsonResponse({
+          status: 'ok',
+          seeded: { products: 2 },
+          period: { from: '2025-12-01', to: '2025-12-07' },
+        }),
+      );
+      await resetRequest.promise;
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
+    const resetButtonDuringSnapshot = screen.getByRole('button', { name: 'Сбросить данные' });
+    expect(resetButtonDuringSnapshot).toBeDisabled();
+    expect(resetButtonDuringSnapshot).not.toHaveClass('ant-btn-loading');
+    expect(resetButtonDuringSnapshot.querySelector('.ant-btn-loading-icon')).toBeNull();
+    expect(resetButtonDuringSnapshot.querySelector('.ant-spin-spinning')).toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      snapshotRequest.resolve(jsonResponse(makeSnapshot()));
+      await snapshotRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
+    });
+  });
+});
+
+describe('DashboardClient single loading indicator', () => {
+  it('does not show an expanded sale row spinner alongside the table spinner during a period change', async () => {
+    const detailsRequest = deferred<Response>();
+    const snapshotRequest = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') return detailsRequest.promise;
+      if (url.startsWith('/api/snapshot')) return snapshotRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+
+    changePeriod(2, 7);
+
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+    });
+    await act(async () => {
+      snapshotRequest.resolve(jsonResponse(makeSnapshot()));
+      await snapshotRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
+    });
+  });
 });
 
 describe('ReceiptFormModal', () => {
@@ -1941,6 +2034,12 @@ const QUANTITY_ERROR = 'Количество должно быть целым ч
 
 function fieldItem(label: string): HTMLElement {
   return screen.getByLabelText(label).closest('.ant-form-item') as HTMLElement;
+}
+
+function visibleSpinCount(): number {
+  return Array.from(document.querySelectorAll('.ant-spin-spinning')).filter(
+    (element) => !element.closest('.ant-tabs-content-hidden, .ant-tabs-tabpane-hidden'),
+  ).length;
 }
 
 async function expectFieldError(label: string, message: string): Promise<void> {

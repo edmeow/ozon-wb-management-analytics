@@ -188,6 +188,9 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       setReceiptOpen(false);
       setSaleOpen(false);
       setSaleDetailsId(null);
+      // Hand the single loading indicator from the reset button to the view
+      // spinner for the follow-up snapshot; both state updates batch together.
+      setResetting(false);
       await refreshAll(response.period.from, response.period.to, response.period.to);
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Не удалось выполнить запрос');

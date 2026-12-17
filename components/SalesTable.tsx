@@ -130,7 +130,7 @@ export function SalesTable({
   };
 
   const renderExpanded = (record: SaleItem) => {
-    if (stale) return null;
+    if (stale || loading) return null;
     const entry = detailsCache[record.id];
     const isLoading = detailsLoading[record.id] === true;
     const error = detailsErrors[record.id];
