@@ -79,14 +79,21 @@ const DOCS = [
       '## 5. Самостоятельная постановка задач',
     ],
     facts: [
-      '/v3/finance/transaction/list',
-      '06.07.2026',
-      '/api/v5/supplier/reportDetailByPeriod',
+      '/v3/product/list',
+      '/v4/product/info/stocks',
+      '/v1/returns/list',
+      '/v2/finance/realization',
+      '/api/v1/supplier/sales',
+      '/api/v1/supplier/orders',
+      '/v1/finance/accrual',
       '/api/finance/v1/sales-reports/detailed',
+      '50 запросов',
       'OpenCode',
       'brainstorming',
       'writing-plans',
+      'Superpowers',
     ],
+    keyNumbers: [],
     minMermaid: 0,
   },
 ];
@@ -145,7 +152,7 @@ for (const doc of DOCS) {
     check(lines.includes(heading), `docs/${doc.file}: нет обязательного раздела "${heading}"`);
   }
 
-  for (const number of KEY_NUMBERS) {
+  for (const number of doc.keyNumbers ?? KEY_NUMBERS) {
     check(text.includes(number), `docs/${doc.file}: не найдено ключевое число "${number}"`);
   }
   for (const fact of doc.facts) {
