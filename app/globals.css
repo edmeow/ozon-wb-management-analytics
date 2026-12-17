@@ -1,6 +1,11 @@
 :root {
   --expim-orange: #F15A24;
   --expim-orange-hover: #D94A16;
+  --expim-orange-control-hover: #FF6B35;
+  --expim-orange-control-active: #FF7A45;
+  --expim-orange-text: #B83A0C;
+  --expim-orange-text-hover: #9A2F08;
+  --expim-on-orange: #0B0B0F;
   --expim-orange-soft: #FFF1EA;
   --expim-black: #0B0B0F;
   --expim-graphite: #17171C;
@@ -214,7 +219,7 @@ body {
 .app-sidebar__link--active,
 .app-sidebar__link--active:hover {
   background: var(--expim-orange);
-  color: #FFFFFF;
+  color: var(--expim-on-orange);
   box-shadow: 0 8px 20px rgba(241, 90, 36, 0.24);
 }
 
@@ -303,13 +308,13 @@ body {
 }
 
 .app-footer__link {
-  color: var(--expim-orange);
+  color: var(--expim-orange-text);
   font-weight: 600;
   text-decoration: none;
 }
 
 .app-footer__link:hover {
-  color: var(--expim-orange-hover);
+  color: var(--expim-orange-text-hover);
   text-decoration: underline;
 }
 

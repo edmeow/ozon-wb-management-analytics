@@ -51,7 +51,18 @@ export function Sidebar({ activePath, onNavigate }: SidebarProps) {
                 .filter(Boolean)
                 .join(' ')}
               aria-current={active ? 'page' : undefined}
-              onClick={() => onNavigate?.()}
+              onClick={(event) => {
+                if (
+                  event.button === 0 &&
+                  !event.defaultPrevented &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
+                  onNavigate?.();
+                }
+              }}
             >
               <Icon className="app-sidebar__icon" />
               <span>{label}</span>

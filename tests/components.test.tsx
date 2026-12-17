@@ -18,7 +18,7 @@ import { SalesTable } from '@/components/SalesTable';
 import { Sidebar } from '@/components/Sidebar';
 import { StockTable } from '@/components/StockTable';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
-import { EXPIM_THEME } from '@/lib/theme';
+import { EXPIM_COLORS, EXPIM_THEME } from '@/lib/theme';
 import type {
   DashboardResponse,
   MarketplaceReportItem,
@@ -258,9 +258,27 @@ describe('EXPIM brand foundation', () => {
     expect(telegram).toHaveAttribute('href', 'https://t.me/expiminfo');
 
     const operationsLink = screen.getByRole('link', { name: 'Операции' });
-    operationsLink.addEventListener('click', (event) => event.preventDefault(), { once: true });
-    fireEvent.click(operationsLink);
-    expect(onNavigate).toHaveBeenCalledTimes(1);
+    const preventNavigation = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener('click', preventNavigation);
+    try {
+      for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'] as const) {
+        fireEvent.click(operationsLink, { [modifier]: true });
+      }
+      fireEvent.click(operationsLink, { button: 1 });
+      expect(onNavigate).not.toHaveBeenCalled();
+
+      const preventedLink = screen.getByRole('link', { name: 'Товары' });
+      preventedLink.addEventListener('click', (event) => event.preventDefault(), {
+        once: true,
+      });
+      fireEvent.click(preventedLink);
+      expect(onNavigate).not.toHaveBeenCalled();
+
+      fireEvent.click(operationsLink);
+      expect(onNavigate).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('click', preventNavigation);
+    }
   });
 
   it('renders footer brand, demo note and Telegram link', () => {
@@ -279,6 +297,57 @@ describe('EXPIM brand foundation', () => {
     expect(EXPIM_THEME.token?.colorPrimary).toBe('#F15A24');
     expect(EXPIM_THEME.token?.colorBgLayout).toBe('#F4F2EE');
     expect(EXPIM_THEME.token?.borderRadius).toBe(12);
+  });
+
+  it('keeps brand control text contrast at or above 4.5:1', () => {
+    const relativeLuminance = (hex: string) => {
+      const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+      const [r, g, b] = channels.map((value) =>
+        value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrastRatio = (foreground: string, background: string) => {
+      const first = relativeLuminance(foreground);
+      const second = relativeLuminance(background);
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    };
+
+    expect(contrastRatio(EXPIM_COLORS.onPrimary, EXPIM_COLORS.primary)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(
+      contrastRatio(EXPIM_COLORS.onPrimary, EXPIM_COLORS.primaryControlHover),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(EXPIM_COLORS.onPrimary, EXPIM_COLORS.primaryControlActive),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(EXPIM_COLORS.primaryText, EXPIM_COLORS.canvas),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(EXPIM_COLORS.primaryText, EXPIM_COLORS.surface),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(EXPIM_COLORS.primaryTextHover, EXPIM_COLORS.canvas),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    const buttonText = String(EXPIM_THEME.components?.Button?.primaryColor);
+    expect(contrastRatio(buttonText, String(EXPIM_THEME.token?.colorPrimary))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(
+      contrastRatio(buttonText, String(EXPIM_THEME.token?.colorPrimaryHover)),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(
+        String(EXPIM_THEME.components?.Tabs?.itemSelectedColor),
+        String(EXPIM_THEME.token?.colorBgLayout),
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(String(EXPIM_THEME.token?.colorLink), EXPIM_COLORS.canvas),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -1898,7 +1967,11 @@ describe('DashboardClient single loading indicator', () => {
       await detailsRequest.promise;
     });
     await waitFor(() => {
-      expect(screen.getAllByText('Расходы').length).toBeGreaterThan(0);
+      const expandedRow = document.querySelector('.ant-table-expanded-row') as HTMLElement | null;
+      expect(expandedRow).not.toBeNull();
+      expect(within(expandedRow!).getByText('Расходы')).toBeInTheDocument();
+      expect(within(expandedRow!).getAllByText('Партия').length).toBeGreaterThan(0);
+      expect(within(expandedRow!).queryByText('Загрузка…')).not.toBeInTheDocument();
     });
   });
 });

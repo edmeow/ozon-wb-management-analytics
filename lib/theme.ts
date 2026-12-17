@@ -3,6 +3,11 @@ import type { ThemeConfig } from 'antd';
 export const EXPIM_COLORS = {
   primary: '#F15A24',
   primaryHover: '#D94A16',
+  primaryControlHover: '#FF6B35',
+  primaryControlActive: '#FF7A45',
+  primaryText: '#B83A0C',
+  primaryTextHover: '#9A2F08',
+  onPrimary: '#0B0B0F',
   primarySoft: '#FFF1EA',
   black: '#0B0B0F',
   graphite: '#17171C',
@@ -30,12 +35,13 @@ const FONT_FAMILY = [
 export const EXPIM_THEME: ThemeConfig = {
   token: {
     colorPrimary: EXPIM_COLORS.primary,
-    colorPrimaryHover: EXPIM_COLORS.primaryHover,
-    colorPrimaryActive: EXPIM_COLORS.primaryHover,
+    colorPrimaryHover: EXPIM_COLORS.primaryControlHover,
+    colorPrimaryActive: EXPIM_COLORS.primaryControlActive,
     colorPrimaryBg: EXPIM_COLORS.primarySoft,
-    colorInfo: EXPIM_COLORS.primary,
-    colorLink: EXPIM_COLORS.primary,
-    colorLinkHover: EXPIM_COLORS.primaryHover,
+    colorInfo: EXPIM_COLORS.primaryText,
+    colorLink: EXPIM_COLORS.primaryText,
+    colorLinkHover: EXPIM_COLORS.primaryTextHover,
+    colorLinkActive: EXPIM_COLORS.primaryTextHover,
     colorSuccess: EXPIM_COLORS.success,
     colorError: EXPIM_COLORS.danger,
     colorBgLayout: EXPIM_COLORS.canvas,
@@ -54,6 +60,11 @@ export const EXPIM_THEME: ThemeConfig = {
   components: {
     Button: {
       fontWeight: 600,
+      primaryColor: EXPIM_COLORS.onPrimary,
+      defaultHoverColor: EXPIM_COLORS.primaryText,
+      defaultHoverBorderColor: EXPIM_COLORS.primaryText,
+      defaultActiveColor: EXPIM_COLORS.primaryTextHover,
+      defaultActiveBorderColor: EXPIM_COLORS.primaryTextHover,
       primaryShadow: 'none',
       defaultShadow: 'none',
       dangerShadow: 'none',
@@ -74,8 +85,8 @@ export const EXPIM_THEME: ThemeConfig = {
     },
     Tabs: {
       itemColor: EXPIM_COLORS.muted,
-      itemSelectedColor: EXPIM_COLORS.primary,
-      itemHoverColor: EXPIM_COLORS.primaryHover,
+      itemSelectedColor: EXPIM_COLORS.primaryText,
+      itemHoverColor: EXPIM_COLORS.primaryTextHover,
       inkBarColor: EXPIM_COLORS.primary,
       titleFontSize: 14,
     },
