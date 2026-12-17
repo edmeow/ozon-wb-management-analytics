@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App, ConfigProvider } from 'antd';
 import dayjs from 'dayjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from '@/components/AppHeader';
@@ -8,7 +9,9 @@ import { DashboardClient } from '@/components/DashboardClient';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ProductsTable } from '@/components/ProductsTable';
+import { ReceiptFormModal } from '@/components/ReceiptFormModal';
 import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
+import { SaleFormModal } from '@/components/SaleFormModal';
 import { SalesTable } from '@/components/SalesTable';
 import { StockTable } from '@/components/StockTable';
 import { formatDate, formatPercent, formatRub } from '@/lib/format';
@@ -192,7 +195,11 @@ describe('AppHeader locale', () => {
       <AppHeader
         period={{ from: '2025-12-01', to: '2025-12-07' }}
         loading={false}
+        resetting={false}
         onPeriodChange={() => {}}
+        onAddReceipt={() => {}}
+        onAddSale={() => {}}
+        onReset={() => {}}
       />,
     );
 
@@ -866,5 +873,158 @@ describe('DashboardClient stock requests', () => {
     await waitFor(() => {
       expect(picker!.value).toBe('07.12.2025');
     });
+  });
+});
+
+function selectOption(label: string, optionText: string) {
+  const combobox = screen.getByLabelText(label);
+  fireEvent.mouseDown(combobox);
+  const option = screen.getByTitle(optionText);
+  fireEvent.click(option);
+}
+
+describe('SaleFormModal', () => {
+  it('shows the server error alert on insufficient stock and keeps the form open', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 'INSUFFICIENT_STOCK',
+            message:
+              'Недостаточно остатка товара «Товар Б» на 2025-12-08: требуется 4 шт, доступно 3 шт',
+            details: { product_id: 2, date: '2025-12-08', required: 4, available: 3 },
+          },
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
+
+    render(
+      <ConfigProvider>
+        <App>
+          <SaleFormModal
+            open
+            products={[products[1]]}
+            defaultDate="2025-12-08"
+            onCancel={onCancel}
+            onSuccess={onSuccess}
+          />
+        </App>
+      </ConfigProvider>,
+    );
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Добавить продажу/ }));
+
+    await screen.findByText(
+      /Недостаточно остатка товара «Товар Б» на 2025-12-08: требуется 4 шт, доступно 3 шт/,
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/sales',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      marketplace: 'wb',
+      occurred_at: '2025-12-08',
+      product_id: 2,
+      quantity: 4,
+      unit_price_kop: 120000,
+      expenses: {
+        commission_kop: 0,
+        logistics_kop: 0,
+        advertising_kop: 0,
+      },
+    });
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+describe('DashboardClient reset', () => {
+  it('resets demo data and refreshes all indicators', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/reset' && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({
+            status: 'ok',
+            seeded: { products: 2 },
+            period: { from: '2025-12-01', to: '2025-12-07' },
+          }),
+        );
+      }
+      if (url.startsWith('/api/stock')) return Promise.resolve(jsonResponse(stockData));
+      if (url.startsWith('/api/dashboard')) return Promise.resolve(jsonResponse(dashboard));
+      if (url.startsWith('/api/products')) {
+        return Promise.resolve(jsonResponse({ period: dashboard.period, items: products }));
+      }
+      if (url.startsWith('/api/marketplaces')) {
+        return Promise.resolve(jsonResponse({ period: dashboard.period, items: marketplaces }));
+      }
+      if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
+      if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
+      return Promise.resolve(jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404));
+    });
+
+    render(
+      <ConfigProvider>
+        <App>
+          <DashboardClient initialData={initialData} />
+        </App>
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    expect(
+      await screen.findByText('Сбросить данные к тестовым из ТЗ?'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Да' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/dashboard?from=2025-12-01&to=2025-12-07',
+        expect.anything(),
+      );
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/reset',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-07', expect.anything());
+  });
+});
+
+describe('ReceiptFormModal', () => {
+  it('validates required fields and does not submit an empty form', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(
+      <ConfigProvider>
+        <App>
+          <ReceiptFormModal
+            open
+            products={products}
+            defaultDate="2025-12-08"
+            onCancel={() => {}}
+            onSuccess={() => {}}
+          />
+        </App>
+      </ConfigProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Добавить поступление/ }));
+
+    expect(await screen.findByText('Выберите товар')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Введите цену закупки за единицу'),
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { DatePicker, Layout, Typography } from 'antd';
+import { Button, DatePicker, Layout, Popconfirm, Space, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -26,12 +26,25 @@ const PRESETS = [
 interface AppHeaderProps {
   period: Period;
   loading: boolean;
+  resetting: boolean;
   onPeriodChange: (from: string, to: string) => void;
+  onAddReceipt: () => void;
+  onAddSale: () => void;
+  onReset: () => void;
 }
 
-export function AppHeader({ period, loading, onPeriodChange }: AppHeaderProps) {
+export function AppHeader({
+  period,
+  loading,
+  resetting,
+  onPeriodChange,
+  onAddReceipt,
+  onAddSale,
+  onReset,
+}: AppHeaderProps) {
   const value: [Dayjs, Dayjs] | null =
     period.from && period.to ? [dayjs(period.from), dayjs(period.to)] : null;
+  const busy = loading || resetting;
 
   const handleChange = (dates: [Dayjs | null, Dayjs | null] | null) => {
     if (!dates) return;
@@ -45,15 +58,34 @@ export function AppHeader({ period, loading, onPeriodChange }: AppHeaderProps) {
       <Typography.Title level={4} className="app-header__title">
         Управленческая аналитика EXPIM
       </Typography.Title>
-      <RangePicker
-        aria-label="Период отчёта"
-        format="DD.MM.YYYY"
-        value={value}
-        presets={PRESETS}
-        disabled={loading}
-        allowClear={false}
-        onChange={handleChange}
-      />
+      <Space wrap>
+        <RangePicker
+          aria-label="Период отчёта"
+          format="DD.MM.YYYY"
+          value={value}
+          presets={PRESETS}
+          disabled={busy}
+          allowClear={false}
+          onChange={handleChange}
+        />
+        <Button type="primary" onClick={onAddReceipt} disabled={busy}>
+          Добавить поступление
+        </Button>
+        <Button type="primary" onClick={onAddSale} disabled={busy}>
+          Добавить продажу
+        </Button>
+        <Popconfirm
+          title="Сбросить данные к тестовым из ТЗ?"
+          okText="Да"
+          cancelText="Нет"
+          onConfirm={onReset}
+          disabled={busy}
+        >
+          <Button danger loading={resetting} disabled={loading}>
+            Сбросить данные
+          </Button>
+        </Popconfirm>
+      </Space>
     </Layout.Header>
   );
 }

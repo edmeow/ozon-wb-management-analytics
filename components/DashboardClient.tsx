@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Layout, Space, Spin, Tabs } from 'antd';
+import { Alert, App, Button, DatePicker, Layout, Space, Spin, Tabs } from 'antd';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
@@ -10,8 +10,10 @@ import { KpiCards } from '@/components/KpiCards';
 import { MarketplacesTable } from '@/components/MarketplacesTable';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ProductsTable } from '@/components/ProductsTable';
+import { ReceiptFormModal } from '@/components/ReceiptFormModal';
 import { ReceiptsTable } from '@/components/ReceiptsTable';
 import { SaleDetailsDrawer } from '@/components/SaleDetailsDrawer';
+import { SaleFormModal } from '@/components/SaleFormModal';
 import { SalesTable } from '@/components/SalesTable';
 import { StockTable } from '@/components/StockTable';
 import { apiFetch } from '@/lib/client-api';
@@ -58,7 +60,14 @@ function buildStockQuery(date: string | null): string {
   return date ? `?date=${encodeURIComponent(date)}` : '';
 }
 
+interface ResetResponse {
+  status: string;
+  seeded: Record<string, number>;
+  period: Period;
+}
+
 export function DashboardClient({ initialData }: DashboardClientProps) {
+  const { message } = App.useApp();
   const initialStockDate = initialData.stock.date ?? initialData.dashboard.period.to;
   const [dashboard, setDashboard] = useState<DashboardResponse>(initialData.dashboard);
   const [products, setProducts] = useState<ProductsResponse>(initialData.products);
@@ -75,6 +84,9 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const [saleDetailsId, setSaleDetailsId] = useState<number | null>(null);
   const [period, setPeriod] = useState<Period>(initialData.dashboard.period);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lastRequest = useRef<LastRequest>({
@@ -156,6 +168,37 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     );
   };
 
+  const defaultDate = period.to ?? dayjs().format('YYYY-MM-DD');
+
+  const handleReceiptSuccess = () => {
+    setReceiptOpen(false);
+    void refreshAll(period.from, period.to, stockDate);
+  };
+
+  const handleSaleSuccess = () => {
+    setSaleOpen(false);
+    void refreshAll(period.from, period.to, stockDate);
+  };
+
+  const handleReset = async () => {
+    setResetting(true);
+    try {
+      const response = await apiFetch<ResetResponse>('/api/reset', { method: 'POST' });
+      message.success('Демо-данные восстановлены');
+      setPeriod(response.period);
+      setStockDate(response.period.to);
+      setStockDateInput(response.period.to ? dayjs(response.period.to) : null);
+      setReceiptOpen(false);
+      setSaleOpen(false);
+      setSaleDetailsId(null);
+      await refreshAll(response.period.from, response.period.to, response.period.to);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const handleApplyStockDate = async () => {
     if (!stockDateInput) return;
     const date = stockDateInput.format('YYYY-MM-DD');
@@ -182,7 +225,15 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <AppHeader period={period} loading={loading} onPeriodChange={handlePeriodChange} />
+      <AppHeader
+        period={period}
+        loading={loading}
+        resetting={resetting}
+        onPeriodChange={handlePeriodChange}
+        onAddReceipt={() => setReceiptOpen(true)}
+        onAddSale={() => setSaleOpen(true)}
+        onReset={() => void handleReset()}
+      />
       <Layout.Content>
         <div className="app-container">
           {error && (
@@ -239,28 +290,46 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                     key: 'operations',
                     label: 'Операции',
                     children: (
-                      <Tabs
-                        items={[
-                          {
-                            key: 'sales',
-                            label: 'Продажи',
-                            children: (
-                              <SalesTable
-                                items={sales.items}
-                                loading={loading}
-                                onOpenDetails={setSaleDetailsId}
-                              />
-                            ),
-                          },
-                          {
-                            key: 'receipts',
-                            label: 'Поступления',
-                            children: (
-                              <ReceiptsTable items={receipts.items} loading={loading} />
-                            ),
-                          },
-                        ]}
-                      />
+                      <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
+                        <Space wrap>
+                          <Button
+                            type="primary"
+                            onClick={() => setSaleOpen(true)}
+                            disabled={loading || resetting}
+                          >
+                            Добавить продажу
+                          </Button>
+                          <Button
+                            type="primary"
+                            onClick={() => setReceiptOpen(true)}
+                            disabled={loading || resetting}
+                          >
+                            Добавить поступление
+                          </Button>
+                        </Space>
+                        <Tabs
+                          items={[
+                            {
+                              key: 'sales',
+                              label: 'Продажи',
+                              children: (
+                                <SalesTable
+                                  items={sales.items}
+                                  loading={loading}
+                                  onOpenDetails={setSaleDetailsId}
+                                />
+                              ),
+                            },
+                            {
+                              key: 'receipts',
+                              label: 'Поступления',
+                              children: (
+                                <ReceiptsTable items={receipts.items} loading={loading} />
+                              ),
+                            },
+                          ]}
+                        />
+                      </Space>
                     ),
                   },
                   {
@@ -307,6 +376,20 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       <SaleDetailsDrawer
         saleId={saleDetailsId}
         onClose={() => setSaleDetailsId(null)}
+      />
+      <ReceiptFormModal
+        open={receiptOpen}
+        products={products.items}
+        defaultDate={defaultDate}
+        onCancel={() => setReceiptOpen(false)}
+        onSuccess={handleReceiptSuccess}
+      />
+      <SaleFormModal
+        open={saleOpen}
+        products={products.items}
+        defaultDate={defaultDate}
+        onCancel={() => setSaleOpen(false)}
+        onSuccess={handleSaleSuccess}
       />
     </Layout>
   );
