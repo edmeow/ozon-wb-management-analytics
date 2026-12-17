@@ -28,7 +28,26 @@ import type {
 } from './types';
 
 export function calcMarginPct(revenueKop: number, profitKop: number): number | null {
-  return revenueKop > 0 ? Math.round((profitKop * 10000) / revenueKop) / 100 : null;
+  if (revenueKop <= 0) return null;
+
+  if (
+    revenueKop <= MAX_AGGREGATE_TOTAL &&
+    Math.abs(profitKop) <= MAX_AGGREGATE_TOTAL
+  ) {
+    const numerator = BigInt(profitKop) * 10000n;
+    const denominator = BigInt(revenueKop);
+    const rounded =
+      numerator >= 0n
+        ? (2n * numerator + denominator) / (2n * denominator)
+        : -(
+            (-(2n * numerator + denominator) + 2n * denominator - 1n) /
+            (2n * denominator)
+          );
+    return Number(rounded) / 100;
+  }
+
+  const legacy = Number((profitKop * 100.0 / revenueKop).toFixed(2));
+  return Object.is(legacy, -0) ? 0 : legacy;
 }
 
 interface SaleLineRow {

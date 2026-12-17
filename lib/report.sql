@@ -67,14 +67,15 @@ SELECT
     expense_kop,
     profit_kop,
     CASE
-        WHEN revenue_kop > 0 THEN (
+        WHEN revenue_kop <= 0 THEN NULL
+        WHEN revenue_kop <= 900719925474 AND ABS(profit_kop) <= 900719925474 THEN (
             CASE
                 WHEN 2 * profit_kop * 10000 + revenue_kop >= 0
                     THEN (2 * profit_kop * 10000 + revenue_kop) / (2 * revenue_kop)
                 ELSE - ((-(2 * profit_kop * 10000 + revenue_kop) + 2 * revenue_kop - 1) / (2 * revenue_kop))
             END
         ) / 100.0
-        ELSE NULL
+        ELSE ROUND(profit_kop * 100.0 / revenue_kop, 2)
     END AS margin_pct
 FROM grouped
 ORDER BY
