@@ -38,18 +38,22 @@ export function ReceiptFormModal({
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
+  const prevOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    setError(null);
-    form.resetFields();
-    form.setFieldsValue({
-      occurred_at: dayjs(defaultDate),
-      product_id: undefined,
-      quantity: 1,
-      unit_cost_rub: undefined,
-      receipt_number: '',
-      supplier: '',
-    });
+    if (open && !prevOpenRef.current) {
+      setError(null);
+      form.resetFields();
+      form.setFieldsValue({
+        occurred_at: dayjs(defaultDate),
+        product_id: undefined,
+        quantity: 1,
+        unit_cost_rub: undefined,
+        receipt_number: '',
+        supplier: '',
+      });
+    }
+    prevOpenRef.current = open;
   }, [open, defaultDate, products, form]);
 
   const handleSubmit = async (values: ReceiptFormValues) => {

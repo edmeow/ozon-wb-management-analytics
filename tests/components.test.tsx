@@ -1502,3 +1502,85 @@ describe('DashboardClient reset fencing', () => {
     expect(stockRequests.filter((url) => url === '/api/stock?date=2025-12-05')).toHaveLength(2);
   });
 });
+
+describe('Modal open transition preserves drafts on prop updates', () => {
+  it('keeps SaleFormModal draft and error when products/defaultDate change while open', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: { code: 'INSUFFICIENT_STOCK', message: 'Недостаточно остатка' },
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
+    const tree = (productsProp: ProductReportItem[], defaultDate: string) => (
+      <ConfigProvider>
+        <App>
+          <SaleFormModal
+            open
+            products={productsProp}
+            defaultDate={defaultDate}
+            onCancel={onCancel}
+            onSuccess={onSuccess}
+          />
+        </App>
+      </ConfigProvider>
+    );
+    const { rerender } = render(tree([products[1]], '2025-12-08'));
+
+    selectOption('Площадка', 'Wildberries');
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+      target: { value: '1200' },
+    });
+    fireEvent.change(screen.getByLabelText('Номер продажи'), { target: { value: 'WB-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+    expect(await screen.findByText('Недостаточно остатка')).toBeInTheDocument();
+
+    rerender(tree([{ ...products[1] }], '2025-12-09'));
+
+    expect(screen.getByText('Недостаточно остатка')).toBeInTheDocument();
+    expect(screen.getByLabelText('Дата продажи')).toHaveValue('08.12.2025');
+    expect(screen.getByLabelText('Количество')).toHaveValue('4');
+    expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toHaveValue('1200,00');
+    expect(screen.getByLabelText('Номер продажи')).toHaveValue('WB-1');
+    expect(screen.getAllByTitle('Товар Б (B)').length).toBeGreaterThan(0);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps ReceiptFormModal draft when products/defaultDate change while open', () => {
+    const tree = (productsProp: ProductReportItem[], defaultDate: string) => (
+      <ConfigProvider>
+        <App>
+          <ReceiptFormModal
+            open
+            products={productsProp}
+            defaultDate={defaultDate}
+            onCancel={() => {}}
+            onSuccess={() => {}}
+          />
+        </App>
+      </ConfigProvider>
+    );
+    const { rerender } = render(tree([products[1]], '2025-12-08'));
+
+    selectOption('Товар', 'Товар Б (B)');
+    fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(screen.getByLabelText('Поставщик'), { target: { value: 'ООО Ромашка' } });
+
+    rerender(tree([{ ...products[1] }], '2025-12-09'));
+
+    expect(screen.getByLabelText('Дата поступления')).toHaveValue('08.12.2025');
+    expect(screen.getByLabelText('Количество')).toHaveValue('3');
+    expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toHaveValue('500,00');
+    expect(screen.getByLabelText('Поставщик')).toHaveValue('ООО Ромашка');
+    expect(screen.getAllByTitle('Товар Б (B)').length).toBeGreaterThan(0);
+  });
+});

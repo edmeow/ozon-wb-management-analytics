@@ -50,21 +50,25 @@ export function SaleFormModal({
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
+  const prevOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    setError(null);
-    form.resetFields();
-    form.setFieldsValue({
-      occurred_at: dayjs(defaultDate),
-      marketplace: undefined,
-      product_id: undefined,
-      quantity: 1,
-      unit_price_rub: undefined,
-      sale_number: '',
-      commission_rub: 0,
-      logistics_rub: 0,
-      advertising_rub: 0,
-    });
+    if (open && !prevOpenRef.current) {
+      setError(null);
+      form.resetFields();
+      form.setFieldsValue({
+        occurred_at: dayjs(defaultDate),
+        marketplace: undefined,
+        product_id: undefined,
+        quantity: 1,
+        unit_price_rub: undefined,
+        sale_number: '',
+        commission_rub: 0,
+        logistics_rub: 0,
+        advertising_rub: 0,
+      });
+    }
+    prevOpenRef.current = open;
   }, [open, defaultDate, products, form]);
 
   const handleSubmit = async (values: SaleFormValues) => {
