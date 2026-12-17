@@ -245,8 +245,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                 <Button
                   size="small"
                   onClick={handleRetry}
-                  loading={loading}
-                  disabled={resetting}
+                  disabled={loading || resetting}
                 >
                   Повторить
                 </Button>
@@ -263,8 +262,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                 <Button
                   size="small"
                   onClick={handleRetry}
-                  loading={loading}
-                  disabled={resetting}
+                  disabled={loading || resetting}
                 >
                   Повторить
                 </Button>

@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Alert, App, DatePicker, Form, Input, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
 import { apiFetch } from '@/lib/client-api';
 import {
+  moneyToKop,
   moneyValidator,
-  parseFormNumber,
+  quantityToNumber,
   quantityValidator,
 } from '@/lib/form-validation';
 import type { ProductReportItem } from '@/lib/types';
@@ -24,8 +25,8 @@ interface ReceiptFormModalProps {
 interface ReceiptFormValues {
   occurred_at: Dayjs;
   product_id: number;
-  quantity: number;
-  unit_cost_rub: number;
+  quantity: string;
+  unit_cost_rub: string;
   receipt_number?: string;
   supplier?: string;
 }
@@ -52,7 +53,7 @@ export function ReceiptFormModal({
       form.setFieldsValue({
         occurred_at: dayjs(defaultDate),
         product_id: undefined,
-        quantity: 1,
+        quantity: '1',
         unit_cost_rub: undefined,
         receipt_number: '',
         supplier: '',
@@ -77,8 +78,8 @@ export function ReceiptFormModal({
           ...(supplier ? { supplier } : {}),
           occurred_at: values.occurred_at.format('YYYY-MM-DD'),
           product_id: values.product_id,
-          quantity: Number(parseFormNumber(values.quantity)),
-          unit_cost_kop: Math.round(Number(parseFormNumber(values.unit_cost_rub)) * 100),
+          quantity: quantityToNumber(values.quantity),
+          unit_cost_kop: moneyToKop(values.unit_cost_rub, true),
         }),
       });
       message.success('Поступление добавлено, показатели пересчитаны');
@@ -115,7 +116,7 @@ export function ReceiptFormModal({
         layout="vertical"
         initialValues={{
           occurred_at: dayjs(defaultDate),
-          quantity: 1,
+          quantity: '1',
         }}
         onFinish={(values) => void handleSubmit(values)}
       >
@@ -151,26 +152,25 @@ export function ReceiptFormModal({
           label="Количество"
           name="quantity"
           rules={[
-            { required: true, message: 'Укажите количество' },
+            { required: true, whitespace: true, message: 'Укажите количество' },
             { validator: quantityValidator },
           ]}
         >
-          <InputNumber decimalSeparator="," step={1} style={{ width: '100%' }} />
+          <Input inputMode="numeric" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Цена закупки за единицу, ₽"
           name="unit_cost_rub"
           rules={[
-            { required: true, message: 'Введите цену закупки за единицу' },
+            {
+              required: true,
+              whitespace: true,
+              message: 'Введите цену закупки за единицу',
+            },
             { validator: moneyValidator(true) },
           ]}
         >
-          <InputNumber
-            step={0.01}
-            precision={2}
-            decimalSeparator=","
-            style={{ width: '100%' }}
-          />
+          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Номер поступления"

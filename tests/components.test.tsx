@@ -1190,10 +1190,133 @@ describe('DashboardClient reset', () => {
       '/api/snapshot?from=2025-12-01&to=2025-12-07&date=2025-12-07',
     ]);
   });
+
+  it('visibly restores the seed period, KPI totals and sale rows on reset', async () => {
+    const changedPeriod = { from: '2025-12-02', to: '2025-12-05' };
+    const changedDashboard: DashboardResponse = {
+      ...dashboard,
+      period: changedPeriod,
+      revenue_kop: 123456,
+      cost_kop: 10000,
+      expenses_kop: 1000,
+      profit_kop: 112456,
+      margin_pct: 91.09,
+      stock: { as_of: '2025-12-05', quantity: 9, value_kop: 999900 },
+    };
+    const changedSales: SaleItem[] = [
+      { ...sales[0], id: 99, sale_number: 'CHANGED-001', revenue_kop: 123456 },
+    ];
+    const changedInitial = {
+      ...initialData,
+      dashboard: changedDashboard,
+      products: { period: changedPeriod, items: products },
+      marketplaces: { period: changedPeriod, items: marketplaces },
+      sales: { items: changedSales },
+      stock: {
+        ...stockData,
+        date: '2025-12-05',
+        totals: { quantity_remaining: 9, value_kop: 999900 },
+      },
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/reset' && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({
+            status: 'ok',
+            seeded: { products: 2 },
+            period: { from: '2025-12-01', to: '2025-12-07' },
+          }),
+        );
+      }
+      if (url.startsWith('/api/snapshot')) return Promise.resolve(jsonResponse(makeSnapshot()));
+      return Promise.resolve(
+        jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
+      );
+    });
+
+    renderInApp(<DashboardClient initialData={changedInitial} />);
+    const rangeInputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>('.app-header .ant-picker-range input'),
+    );
+    expect(rangeInputs[0].value).toBe('02.12.2025');
+    expect(rangeInputs[1].value).toBe('05.12.2025');
+    expect(screen.getByText('1 234,56 ₽')).toBeInTheDocument();
+    expect(screen.getByText('1 124,56 ₽')).toBeInTheDocument();
+    expect(screen.getByText('9 999,00 ₽')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    expect(screen.getAllByText('CHANGED-001').length).toBeGreaterThan(0);
+    expect(screen.queryByText('OZ-001')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    await waitFor(() => {
+      expect(rangeInputs[0].value).toBe('01.12.2025');
+    });
+    expect(rangeInputs[1].value).toBe('07.12.2025');
+    await waitFor(() => {
+      expect(screen.getAllByText('OZ-001').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText('CHANGED-001')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 234,56 ₽')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 124,56 ₽')).not.toBeInTheDocument();
+    expect(screen.queryByText('9 999,00 ₽')).not.toBeInTheDocument();
+    expect(screen.getAllByText('6 900,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1 610,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
+  });
+
+  it('shows the table spinner without a loading Retry button while the post-reset snapshot is pending', async () => {
+    const snapshotRequest = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/reset') {
+        return Promise.resolve(
+          jsonResponse({
+            status: 'ok',
+            seeded: { products: 2 },
+            period: { from: '2025-12-01', to: '2025-12-07' },
+          }),
+        );
+      }
+      if (url.startsWith('/api/snapshot')) return snapshotRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    const warningAlert = (
+      await screen.findByText(
+        'Данные могли измениться. Обновите показатели, чтобы продолжить.',
+      )
+    ).closest('.ant-alert') as HTMLElement;
+    const retry = within(warningAlert).getByRole('button', { name: 'Повторить' });
+    expect(retry).toBeDisabled();
+    expect(retry).not.toHaveClass('ant-btn-loading');
+    expect(retry.querySelector('.ant-btn-loading-icon')).toBeNull();
+    expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+
+    await act(async () => {
+      snapshotRequest.resolve(jsonResponse(makeSnapshot()));
+      await snapshotRequest.promise;
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByText(
+          'Данные могли измениться. Обновите показатели, чтобы продолжить.',
+        ),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('ReceiptFormModal', () => {
-  it('validates required fields and does not submit an empty form', async () => {
+  it('validates required fields within each Form.Item and does not submit an empty form', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     render(
       <ConfigProvider>
@@ -1211,10 +1334,53 @@ describe('ReceiptFormModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Добавить поступление/ }));
 
-    expect(await screen.findByText('Выберите товар')).toBeInTheDocument();
+    const productField = screen
+      .getByLabelText('Товар')
+      .closest('.ant-form-item') as HTMLElement;
+    expect(await within(productField).findByText('Выберите товар')).toBeInTheDocument();
+    expect(productField).toHaveClass('ant-form-item-has-error');
     expect(
-      await screen.findByText('Введите цену закупки за единицу'),
+      within(screen.getByLabelText('Дата поступления').closest('.ant-form-item') as HTMLElement)
+        .queryByText('Выберите товар'),
+    ).not.toBeInTheDocument();
+
+    const costField = screen
+      .getByLabelText('Цена закупки за единицу, ₽')
+      .closest('.ant-form-item') as HTMLElement;
+    expect(
+      await within(costField).findByText('Введите цену закупки за единицу'),
     ).toBeInTheDocument();
+    expect(costField).toHaveClass('ant-form-item-has-error');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('validates required fields within each Form.Item in SaleFormModal', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    renderSaleModal();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+    const marketplaceField = screen
+      .getByLabelText('Площадка')
+      .closest('.ant-form-item') as HTMLElement;
+    expect(
+      await within(marketplaceField).findByText('Выберите площадку'),
+    ).toBeInTheDocument();
+    expect(marketplaceField).toHaveClass('ant-form-item-has-error');
+
+    const productField = screen
+      .getByLabelText('Товар')
+      .closest('.ant-form-item') as HTMLElement;
+    expect(await within(productField).findByText('Выберите товар')).toBeInTheDocument();
+    expect(productField).toHaveClass('ant-form-item-has-error');
+
+    const priceField = screen
+      .getByLabelText('Цена продажи за единицу, ₽')
+      .closest('.ant-form-item') as HTMLElement;
+    expect(
+      await within(priceField).findByText('Введите цену продажи за единицу'),
+    ).toBeInTheDocument();
+    expect(priceField).toHaveClass('ant-form-item-has-error');
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
@@ -1298,7 +1464,7 @@ describe('SaleFormModal reopen reset', () => {
     expect(screen.getByLabelText('Количество')).toHaveValue('1');
     expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toHaveValue('');
     expect(screen.getByLabelText('Номер продажи')).toHaveValue('');
-    expect(screen.getByLabelText('Комиссия, ₽')).toHaveValue('0,00');
+    expect(screen.getByLabelText('Комиссия, ₽')).toHaveValue('0');
     expect(screen.queryByTitle('Товар Б (B)')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Wildberries')).not.toBeInTheDocument();
   });
@@ -1413,50 +1579,78 @@ describe('ReceiptFormModal double submit guard', () => {
 });
 
 describe('Russian decimal separator in money fields', () => {
-  it('parses comma decimals in SaleFormModal as rubles', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    const onSuccess = vi.fn();
-    renderSaleModal({ onSuccess });
+  it.each(['12,34', '12.34'])(
+    'parses %s in SaleFormModal as rubles and sends the exact API payload',
+    async (value) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      const onSuccess = vi.fn();
+      renderSaleModal({ onSuccess });
 
-    selectOption('Площадка', 'Wildberries');
-    selectOption('Товар', 'Товар Б (B)');
-    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
-      target: { value: '12,34' },
-    });
-    fireEvent.change(screen.getByLabelText('Комиссия, ₽'), { target: { value: '1,23' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+      selectOption('Площадка', 'Wildberries');
+      selectOption('Товар', 'Товар Б (B)');
+      fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+        target: { value },
+      });
+      fireEvent.change(screen.getByLabelText('Комиссия, ₽'), { target: { value: '1,23' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    const [, init] = fetchSpy.mock.calls[0];
-    expect(JSON.parse(String(init?.body))).toMatchObject({
-      unit_price_kop: 1234,
-      expenses: {
-        commission_kop: 123,
-        logistics_kop: 0,
-        advertising_kop: 0,
-      },
-    });
-  });
+      await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('/api/sales');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        marketplace: 'wb',
+        occurred_at: '2025-12-08',
+        product_id: 2,
+        quantity: 1,
+        unit_price_kop: 1234,
+        expenses: {
+          commission_kop: 123,
+          logistics_kop: 0,
+          advertising_kop: 0,
+        },
+      });
+    },
+  );
 
-  it('parses comma decimals in ReceiptFormModal as rubles', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    const onSuccess = vi.fn();
-    renderReceiptModal({ onSuccess });
+  it.each(['12,34', '12.34'])(
+    'parses %s in ReceiptFormModal as rubles and sends the exact API payload',
+    async (value) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      const onSuccess = vi.fn();
+      renderReceiptModal({ onSuccess });
 
-    selectOption('Товар', 'Товар Б (B)');
-    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
-      target: { value: '12,34' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+      selectOption('Товар', 'Товар Б (B)');
+      fireEvent.change(screen.getByLabelText('Количество'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+        target: { value },
+      });
+      fireEvent.change(screen.getByLabelText('Номер поступления'), {
+        target: { value: ' P-1 ' },
+      });
+      fireEvent.change(screen.getByLabelText('Поставщик'), {
+        target: { value: ' Поставщик 1 ' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    const [, init] = fetchSpy.mock.calls[0];
-    expect(JSON.parse(String(init?.body))).toMatchObject({ unit_cost_kop: 1234 });
-  });
+      await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0];
+      expect(url).toBe('/api/receipts');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        receipt_number: 'P-1',
+        supplier: 'Поставщик 1',
+        occurred_at: '2025-12-08',
+        product_id: 2,
+        quantity: 2,
+        unit_cost_kop: 1234,
+      });
+    },
+  );
 });
 
 function mockReadableDashboard(
@@ -1728,91 +1922,21 @@ describe('DashboardClient reset fencing', () => {
   });
 });
 
+const QUANTITY_ERROR = 'Количество должно быть целым числом от 1 до 1 000 000';
+
+function fieldItem(label: string): HTMLElement {
+  return screen.getByLabelText(label).closest('.ant-form-item') as HTMLElement;
+}
+
+async function expectFieldError(label: string, message: string): Promise<void> {
+  const item = fieldItem(label);
+  expect(await within(item).findByText(message)).toBeInTheDocument();
+  expect(item).toHaveClass('ant-form-item-has-error');
+}
+
 describe('Form raw numeric validation', () => {
-  it('SaleFormModal rejects comma-fractional quantity on blur then submit without posting', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    renderSaleModal();
-
-    selectOption('Площадка', 'Wildberries');
-    selectOption('Товар', 'Товар Б (B)');
-    const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
-    fireEvent.change(quantity, { target: { value: '1,5' } });
-    fireEvent.blur(quantity);
-    expect(quantity.value).not.toBe('15');
-    expect(quantity.value).not.toBe('2');
-    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
-      target: { value: '1200' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
-
-    expect(
-      await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
-    ).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('ReceiptFormModal rejects comma-fractional quantity on blur then submit without posting', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    renderReceiptModal();
-
-    selectOption('Товар', 'Товар Б (B)');
-    const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
-    fireEvent.change(quantity, { target: { value: '1,5' } });
-    fireEvent.blur(quantity);
-    expect(quantity.value).not.toBe('15');
-    expect(quantity.value).not.toBe('2');
-    fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
-      target: { value: '500' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
-
-    expect(
-      await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
-    ).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('SaleFormModal rejects a negative price without clamping it to zero', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    renderSaleModal();
-
-    selectOption('Площадка', 'Wildberries');
-    selectOption('Товар', 'Товар Б (B)');
-    const price = screen.getByLabelText('Цена продажи за единицу, ₽') as HTMLInputElement;
-    fireEvent.change(price, { target: { value: '-5' } });
-    fireEvent.blur(price);
-    expect(price.value).not.toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
-
-    expect(await screen.findByText('Цена не может быть отрицательной')).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('ReceiptFormModal rejects a negative unit cost without clamping it to zero', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    renderReceiptModal();
-
-    selectOption('Товар', 'Товар Б (B)');
-    const cost = screen.getByLabelText('Цена закупки за единицу, ₽') as HTMLInputElement;
-    fireEvent.change(cost, { target: { value: '-5' } });
-    fireEvent.blur(cost);
-    expect(cost.value).not.toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
-
-    expect(await screen.findByText('Цена не может быть отрицательной')).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it.each(['0', '-1', '1000001'])(
-    'SaleFormModal rejects out-of-range quantity %s',
+  it.each(['1,5', '1,0000000000000001', '0', '1000001'])(
+    'SaleFormModal rejects quantity %s on blur then submit without posting',
     async (value) => {
       const fetchSpy = vi
         .spyOn(globalThis, 'fetch')
@@ -1821,39 +1945,120 @@ describe('Form raw numeric validation', () => {
 
       selectOption('Площадка', 'Wildberries');
       selectOption('Товар', 'Товар Б (B)');
-      fireEvent.change(screen.getByLabelText('Количество'), { target: { value } });
       fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
         target: { value: '1200' },
       });
+      const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
+      fireEvent.change(quantity, { target: { value } });
+      fireEvent.blur(quantity);
+      expect(quantity).toHaveValue(value);
       fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
 
-      expect(
-        await screen.findByText('Количество должно быть целым числом от 1 до 1 000 000'),
-      ).toBeInTheDocument();
+      await expectFieldError('Количество', QUANTITY_ERROR);
       expect(fetchSpy).not.toHaveBeenCalled();
     },
   );
 
-  it('SaleFormModal rejects a negative optional expense without clamping it', async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(jsonResponse({ ok: true }, 201));
-    renderSaleModal();
+  it.each(['1,5', '1,0000000000000001', '0', '1000001'])(
+    'ReceiptFormModal rejects quantity %s on blur then submit without posting',
+    async (value) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      renderReceiptModal();
 
-    selectOption('Площадка', 'Wildberries');
-    selectOption('Товар', 'Товар Б (B)');
-    fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
-      target: { value: '1200' },
-    });
-    const commission = screen.getByLabelText('Комиссия, ₽') as HTMLInputElement;
-    fireEvent.change(commission, { target: { value: '-1' } });
-    fireEvent.blur(commission);
-    expect(commission.value).not.toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+      selectOption('Товар', 'Товар Б (B)');
+      fireEvent.change(screen.getByLabelText('Цена закупки за единицу, ₽'), {
+        target: { value: '500' },
+      });
+      const quantity = screen.getByLabelText('Количество') as HTMLInputElement;
+      fireEvent.change(quantity, { target: { value } });
+      fireEvent.blur(quantity);
+      expect(quantity).toHaveValue(value);
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
 
-    expect(await screen.findByText('Сумма не может быть отрицательной')).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
+      await expectFieldError('Количество', QUANTITY_ERROR);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['-5', 'Цена не может быть отрицательной'],
+    ['-0,001', 'Цена не может быть отрицательной'],
+    ['10000000,001', 'Цена не может быть больше 10 000 000 ₽'],
+  ])(
+    'SaleFormModal rejects price %s on blur then submit without clamping or rounding',
+    async (value, message) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      renderSaleModal();
+
+      selectOption('Площадка', 'Wildberries');
+      selectOption('Товар', 'Товар Б (B)');
+      const price = screen.getByLabelText('Цена продажи за единицу, ₽') as HTMLInputElement;
+      fireEvent.change(price, { target: { value } });
+      fireEvent.blur(price);
+      expect(price).toHaveValue(value);
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+      await expectFieldError('Цена продажи за единицу, ₽', message);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['-5', 'Цена не может быть отрицательной'],
+    ['-0,001', 'Цена не может быть отрицательной'],
+    ['10000000,001', 'Цена не может быть больше 10 000 000 ₽'],
+  ])(
+    'ReceiptFormModal rejects unit cost %s on blur then submit without clamping or rounding',
+    async (value, message) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      renderReceiptModal();
+
+      selectOption('Товар', 'Товар Б (B)');
+      const cost = screen.getByLabelText('Цена закупки за единицу, ₽') as HTMLInputElement;
+      fireEvent.change(cost, { target: { value } });
+      fireEvent.blur(cost);
+      expect(cost).toHaveValue(value);
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить поступление' }));
+
+      await expectFieldError('Цена закупки за единицу, ₽', message);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['-1', '-0,001', '10000000,001'])(
+    'SaleFormModal rejects optional expense %s on blur then submit without clamping',
+    async (value) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(jsonResponse({ ok: true }, 201));
+      renderSaleModal();
+
+      selectOption('Площадка', 'Wildberries');
+      selectOption('Товар', 'Товар Б (B)');
+      fireEvent.change(screen.getByLabelText('Цена продажи за единицу, ₽'), {
+        target: { value: '1200' },
+      });
+      const commission = screen.getByLabelText('Комиссия, ₽') as HTMLInputElement;
+      fireEvent.change(commission, { target: { value } });
+      fireEvent.blur(commission);
+      expect(commission).toHaveValue(value);
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить продажу' }));
+
+      await expectFieldError(
+        'Комиссия, ₽',
+        value.startsWith('-')
+          ? 'Сумма не может быть отрицательной'
+          : 'Сумма не может быть больше 10 000 000 ₽',
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('DashboardClient stale view after committed sale', () => {
@@ -2009,7 +2214,7 @@ describe('Modal open transition preserves drafts on prop updates', () => {
     expect(screen.getByText('Недостаточно остатка')).toBeInTheDocument();
     expect(screen.getByLabelText('Дата продажи')).toHaveValue('08.12.2025');
     expect(screen.getByLabelText('Количество')).toHaveValue('4');
-    expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toHaveValue('1200,00');
+    expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toHaveValue('1200');
     expect(screen.getByLabelText('Номер продажи')).toHaveValue('WB-1');
     expect(screen.getAllByTitle('Товар Б (B)').length).toBeGreaterThan(0);
     expect(onCancel).not.toHaveBeenCalled();
@@ -2060,7 +2265,7 @@ describe('Modal open transition preserves drafts on prop updates', () => {
     expect(screen.getByText('Ошибка сервера при поступлении')).toBeInTheDocument();
     expect(screen.getByLabelText('Дата поступления')).toHaveValue('08.12.2025');
     expect(screen.getByLabelText('Количество')).toHaveValue('3');
-    expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toHaveValue('500,00');
+    expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toHaveValue('500');
     expect(screen.getByLabelText('Поставщик')).toHaveValue('ООО Ромашка');
     expect(screen.getAllByTitle('Товар Б (B)').length).toBeGreaterThan(0);
     expect(onCancel).not.toHaveBeenCalled();

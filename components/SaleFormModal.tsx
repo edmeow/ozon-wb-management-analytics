@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, DatePicker, Form, Input, InputNumber, Modal, Select } from 'antd';
+import { Alert, App, DatePicker, Form, Input, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
 import { apiFetch } from '@/lib/client-api';
 import {
+  moneyToKop,
   moneyValidator,
-  parseFormNumber,
+  quantityToNumber,
   quantityValidator,
 } from '@/lib/form-validation';
 import type { Marketplace, ProductReportItem } from '@/lib/types';
@@ -25,16 +26,12 @@ interface SaleFormValues {
   occurred_at: Dayjs;
   marketplace: Marketplace;
   product_id: number;
-  quantity: number;
-  unit_price_rub: number;
+  quantity: string;
+  unit_price_rub: string;
   sale_number?: string;
-  commission_rub?: number | null;
-  logistics_rub?: number | null;
-  advertising_rub?: number | null;
-}
-
-function toKop(value: number | string | null | undefined): number {
-  return Math.round((parseFormNumber(value) ?? 0) * 100);
+  commission_rub?: string | null;
+  logistics_rub?: string | null;
+  advertising_rub?: string | null;
 }
 
 const MARKETPLACE_OPTIONS: { value: Marketplace; label: string }[] = [
@@ -65,12 +62,12 @@ export function SaleFormModal({
         occurred_at: dayjs(defaultDate),
         marketplace: undefined,
         product_id: undefined,
-        quantity: 1,
+        quantity: '1',
         unit_price_rub: undefined,
         sale_number: '',
-        commission_rub: 0,
-        logistics_rub: 0,
-        advertising_rub: 0,
+        commission_rub: '0',
+        logistics_rub: '0',
+        advertising_rub: '0',
       });
     }
     prevOpenRef.current = open;
@@ -91,12 +88,12 @@ export function SaleFormModal({
           ...(saleNumber ? { sale_number: saleNumber } : {}),
           occurred_at: values.occurred_at.format('YYYY-MM-DD'),
           product_id: values.product_id,
-          quantity: Number(parseFormNumber(values.quantity)),
-          unit_price_kop: toKop(values.unit_price_rub),
+          quantity: quantityToNumber(values.quantity),
+          unit_price_kop: moneyToKop(values.unit_price_rub, true),
           expenses: {
-            commission_kop: toKop(values.commission_rub),
-            logistics_kop: toKop(values.logistics_rub),
-            advertising_kop: toKop(values.advertising_rub),
+            commission_kop: moneyToKop(values.commission_rub, false),
+            logistics_kop: moneyToKop(values.logistics_rub, false),
+            advertising_kop: moneyToKop(values.advertising_rub, false),
           },
         }),
       });
@@ -134,10 +131,10 @@ export function SaleFormModal({
         layout="vertical"
         initialValues={{
           occurred_at: dayjs(defaultDate),
-          quantity: 1,
-          commission_rub: 0,
-          logistics_rub: 0,
-          advertising_rub: 0,
+          quantity: '1',
+          commission_rub: '0',
+          logistics_rub: '0',
+          advertising_rub: '0',
         }}
         onFinish={(values) => void handleSubmit(values)}
       >
@@ -180,26 +177,25 @@ export function SaleFormModal({
           label="Количество"
           name="quantity"
           rules={[
-            { required: true, message: 'Укажите количество' },
+            { required: true, whitespace: true, message: 'Укажите количество' },
             { validator: quantityValidator },
           ]}
         >
-          <InputNumber decimalSeparator="," step={1} style={{ width: '100%' }} />
+          <Input inputMode="numeric" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Цена продажи за единицу, ₽"
           name="unit_price_rub"
           rules={[
-            { required: true, message: 'Введите цену продажи за единицу' },
+            {
+              required: true,
+              whitespace: true,
+              message: 'Введите цену продажи за единицу',
+            },
             { validator: moneyValidator(true) },
           ]}
         >
-          <InputNumber
-            step={0.01}
-            precision={2}
-            decimalSeparator=","
-            style={{ width: '100%' }}
-          />
+          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Номер продажи"
@@ -213,36 +209,21 @@ export function SaleFormModal({
           name="commission_rub"
           rules={[{ validator: moneyValidator(false) }]}
         >
-          <InputNumber
-            step={0.01}
-            precision={2}
-            decimalSeparator=","
-            style={{ width: '100%' }}
-          />
+          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Логистика, ₽"
           name="logistics_rub"
           rules={[{ validator: moneyValidator(false) }]}
         >
-          <InputNumber
-            step={0.01}
-            precision={2}
-            decimalSeparator=","
-            style={{ width: '100%' }}
-          />
+          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item
           label="Реклама, ₽"
           name="advertising_rub"
           rules={[{ validator: moneyValidator(false) }]}
         >
-          <InputNumber
-            step={0.01}
-            precision={2}
-            decimalSeparator=","
-            style={{ width: '100%' }}
-          />
+          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
         </Form.Item>
       </Form>
     </Modal>
