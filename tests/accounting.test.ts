@@ -1075,6 +1075,73 @@ describe('accounting', () => {
     }
   });
 
+  it('регрессия: минимальная int64-прибыль legacy-продажи не ломает report.sql и API', () => {
+    db.exec(`
+      DELETE FROM fifo_allocations;
+      DELETE FROM expenses;
+      DELETE FROM sale_lines;
+      DELETE FROM sales;
+      DELETE FROM stock_lots;
+      DELETE FROM receipts;
+    `);
+    db.prepare(
+      `INSERT INTO receipts (id, receipt_number, supplier, occurred_at)
+       VALUES (1, 'LEGACY-MIN', NULL, '2025-12-05')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO stock_lots
+         (id, receipt_id, product_id, lot_date, quantity_received, unit_cost_kop)
+       VALUES (1, 1, 1, '2025-12-05', 2048, 4503599627370495)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO sales (id, marketplace, sale_number, occurred_at)
+       VALUES (1, 'ozon', 'LEGACY-MIN-S', '2025-12-05')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop)
+       VALUES (1, 1, 1, 2048, 1)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop)
+       VALUES (1, 1, 0, 0, 4096)`,
+    ).run();
+    db.prepare(
+      `INSERT INTO fifo_allocations
+         (id, sale_line_id, stock_lot_id, quantity, unit_cost_kop)
+       VALUES (1, 1, 1, 2048, 4503599627370495)`,
+    ).run();
+
+    const sql = fs.readFileSync(
+      path.join(process.cwd(), 'lib', 'report.sql'),
+      'utf8',
+    );
+    const rows = db.prepare(sql).all('2025-12-01', '2025-12-07') as Array<{
+      dimension: string;
+      revenue_kop: number;
+      expense_kop: number;
+      profit_kop: number;
+      margin_pct: number | null;
+    }>;
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.dimension).sort()).toEqual([
+      'marketplace',
+      'product',
+    ]);
+    for (const row of rows) {
+      expect(row.revenue_kop).toBe(2048);
+      expect(row.expense_kop).toBe(4096);
+      expect(row.profit_kop).toBe(-9223372036854775808);
+      expect(typeof row.margin_pct).toBe('number');
+      expect(Number.isFinite(row.margin_pct)).toBe(true);
+    }
+
+    const products = getProductsReport(db, '2025-12-01', '2025-12-07');
+    const product = products.items.find((item) => item.product_id === 1)!;
+    expect(product.profit_kop).toBe(-9223372036854775808);
+    expect(typeof product.margin_pct).toBe('number');
+    expect(Number.isFinite(product.margin_pct)).toBe(true);
+  });
+
   it('createSale возвращает DTO 9.10 и пересчитывает FIFO', () => {
     const created = createSale(db, {
       marketplace: 'wb',

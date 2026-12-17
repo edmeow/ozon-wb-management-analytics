@@ -68,7 +68,7 @@ SELECT
     profit_kop,
     CASE
         WHEN revenue_kop <= 0 THEN NULL
-        WHEN revenue_kop <= 900719925474 AND ABS(profit_kop) <= 900719925474 THEN (
+        WHEN revenue_kop <= 900719925474 AND profit_kop BETWEEN -900719925474 AND 900719925474 THEN (
             CASE
                 WHEN 2 * profit_kop * 10000 + revenue_kop >= 0
                     THEN (2 * profit_kop * 10000 + revenue_kop) / (2 * revenue_kop)
