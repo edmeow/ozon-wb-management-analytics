@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "export": "node export-docs.mjs",
+    "check": "node check-docs.mjs"
+  },
+  "dependencies": {
+    "marked": "^15.0.0"
+  }
+}

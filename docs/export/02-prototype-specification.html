@@ -1,0 +1,2385 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Задание 2. Спецификация прототипа управленческой аналитики</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 15mm 18mm 15mm;
+  }
+  html {
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+    font-size: 11pt;
+    line-height: 1.45;
+    color: #1f2328;
+  }
+  body {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  h1, h2, h3, h4 {
+    line-height: 1.25;
+    color: #111827;
+    page-break-after: avoid;
+  }
+  h1 { font-size: 21pt; border-bottom: 2px solid #d0d7de; padding-bottom: 6px; }
+  h2 { font-size: 16pt; margin-top: 1.6em; border-bottom: 1px solid #d8dee4; padding-bottom: 4px; }
+  h3 { font-size: 13pt; margin-top: 1.3em; }
+  h4 { font-size: 11.5pt; margin-top: 1.1em; }
+  p { margin: 0.55em 0; }
+  ul, ol { margin: 0.5em 0; padding-left: 1.5em; }
+  li { margin: 0.2em 0; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.9em 0;
+    font-size: 9.5pt;
+  }
+  th, td {
+    border: 1px solid #9aa4ae;
+    padding: 5px 7px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #eef2f6; font-weight: 600; }
+  tr { page-break-inside: avoid; }
+  code {
+    font-family: "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+    font-size: 0.88em;
+    background: #f3f4f6;
+    padding: 1px 3px;
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+  }
+  pre {
+    background: #f6f8fa;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    padding: 10px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    page-break-inside: avoid;
+    font-size: 8.5pt;
+    line-height: 1.4;
+  }
+  pre code {
+    background: transparent;
+    padding: 0;
+    font-size: inherit;
+    overflow-wrap: anywhere;
+  }
+  figure {
+    margin: 1.1em 0;
+    text-align: center;
+    page-break-inside: avoid;
+  }
+  figure img {
+    max-width: 100%;
+    max-height: 220mm;
+    width: auto;
+    height: auto;
+    border: 1px solid #e5e7eb;
+  }
+  figcaption {
+    margin-top: 0.4em;
+    font-size: 9.5pt;
+    color: #4b5563;
+  }
+  blockquote {
+    margin: 0.8em 0;
+    padding: 0.4em 0.9em;
+    border-left: 4px solid #9ca3af;
+    color: #374151;
+    background: #f9fafb;
+  }
+  hr { border: 0; border-top: 1px solid #d0d7de; margin: 1.5em 0; }
+  @media print {
+    body { max-width: none; padding: 0; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<h1>Задание 2. Спецификация прототипа управленческой аналитики</h1>
+<p>Документ задаёт implementation-ready спецификацию прототипа управленческой аналитики для компании, продающей товары на Ozon и Wildberries: стек, структуру проекта, упрощённую модель данных SQLite с соответствием канонической модели документа 1, бизнес-правила FIFO и расчёта прибыли, тестовые данные и ожидаемые результаты, интерфейс руководителя, контракты API, эталонный SQL-запрос, автотесты, критерии приёмки, запуск и деплой. По этому документу прототип можно реализовать без дополнительных архитектурных решений.</p>
+<h2>1. Цель и границы</h2>
+<h3>1.1. Цель</h3>
+<p>Спроектировать и специфицировать работающий локальный прототип (веб-приложение с одной ссылкой) для руководителя компании, который:</p>
+<ul>
+<li>видит ключевые показатели за выбранный период: выручку, себестоимость, расходы, прибыль, маржинальность и стоимость остатков;</li>
+<li>видит разбивку показателей по товарам и маркетплейсам и переходит к детализации;</li>
+<li>видит операции (поступления и продажи), FIFO-списания по партиям и расходы по конкретной продаже;</li>
+<li>добавляет поступление или продажу через интерфейс и сразу видит пересчитанные показатели;</li>
+<li>получает понятную ошибку, если продажа не покрывается остатком на её дату;</li>
+<li>может одной кнопкой вернуть демонстрационные данные из ТЗ.</li>
+</ul>
+<h3>1.2. Что входит в границы</h3>
+<ul>
+<li>Технологический стек и требования к деплою на Render Free web service.</li>
+<li>Структура проекта Next.js и назначение модулей.</li>
+<li>Упрощённая модель данных SQLite (7 таблиц) и явная таблица соответствия каноническим сущностям и таблицам документа 1.</li>
+<li>Бизнес-правила FIFO, полного пересчёта, расчёта метрик, периода и остатков.</li>
+<li>Тестовые данные из ТЗ, их представление в <code>data/seed.json</code> и ожидаемые результаты в рублях и копейках.</li>
+<li>Состав экранов интерфейса руководителя на Ant Design.</li>
+<li>Контракты HTTP API: параметры, DTO, примеры ответов, коды ошибок 400/404/422.</li>
+<li>Эталонный исполняемый SQL-запрос SQLite для отчётности (с маркером <code>-- sqlite-report</code>).</li>
+<li>План автотестов на Vitest (6 сценариев, минимум по ТЗ — 3).</li>
+<li>Критерии приёмки, инструкции локального запуска и деплоя, ограничения и направления развития.</li>
+</ul>
+<h3>1.3. Что не входит в границы</h3>
+<ul>
+<li>Код прототипа, <code>seed.json</code>, тесты и README создаются на этапе реализации; в этом документе они описаны как требования и образцы.</li>
+<li>Реальные интеграции с API Ozon и Wildberries, синхронизация, сырые ответы API, идемпотентность внешних событий.</li>
+<li>Возвраты и отмены (<code>return</code>, <code>return_line</code>), обратный FIFO и <code>return_reversal</code> — модель и документ 1 предусматривают их расширение, прототип их не реализует.</li>
+<li>Аутентификация, роли, многопользовательская работа, аудит, редактирование и удаление операций (в прототипе операции только добавляются, данные сбрасываются в seed).</li>
+<li>Многострочные поступления и продажи, несколько складов и аккаунтов площадок, налоги и общехозяйственные расходы.</li>
+<li>Production-эксплуатация: PostgreSQL, очереди, фоновые воркеры, резервное копирование.</li>
+</ul>
+<h3>1.4. Термины и общие соглашения</h3>
+<ul>
+<li><strong>Канонические имена сущностей</strong> (документ 1): <code>product</code>, <code>marketplace_listing</code>, <code>receipt</code>, <code>receipt_line</code>, <code>stock_lot</code>, <code>sale</code>, <code>sale_line</code>, <code>return</code>, <code>return_line</code>, <code>expense</code>, <code>fifo_allocation</code>, <code>stock_movement</code>, <code>financial_operation</code>, <code>raw_payload</code>, <code>sync_run</code>. В прототипе используются таблицы <code>products</code>, <code>receipts</code>, <code>stock_lots</code>, <code>sales</code>, <code>sale_lines</code>, <code>expenses</code>, <code>fifo_allocations</code>; маркетплейс хранится полем <code>marketplace</code> у продажи. Соответствие зафиксировано в разделе 4.4.</li>
+<li><strong>Деньги.</strong> В БД и API все суммы — целые неотрицательные числа в копейках с суффиксом <code>_kop</code> (<code>revenue_kop</code>, <code>cost_kop</code>, <code>unit_price_kop</code> и т. д.). В интерфейсе суммы показываются в рублях с двумя знаками после запятой; ввод в формах — в рублях с пересчётом в копейки (<code>Math.round(рубли * 100)</code>). Плавающие числа для денег не используются.</li>
+<li><strong>Количество</strong> — целые положительные единицы товара (шт).</li>
+<li><strong>Даты.</strong> В БД и API — строки ISO <code>YYYY-MM-DD</code>; в интерфейсе — <code>DD.MM.YYYY</code> через <code>dayjs</code>. Все примеры датированы декабрём 2025 года.</li>
+<li><strong>Маржинальность</strong> — процент с округлением до двух знаков; в API число (например, <code>23.33</code>) или <code>null</code> при выручке 0; в интерфейсе — с запятой и знаком процента (<code>23,33%</code>), при <code>null</code> — «—».</li>
+<li><strong>Период отчёта</strong> — включительный интервал дат продаж <code>[from; to]</code>.</li>
+<li><strong>Язык</strong> — интерфейс, сообщения об ошибках и документация на русском; идентификаторы, имена таблиц/полей, коды и код — на английском.</li>
+</ul>
+<h2>2. Технологический стек и деплой</h2>
+<h3>2.1. Стек</h3>
+<table>
+<thead>
+<tr>
+<th>Слой</th>
+<th>Технология</th>
+<th>Назначение и требования</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Runtime</td>
+<td>Node.js 24 LTS</td>
+<td>Зафиксировать в <code>.node-version</code> (<code>24</code>) и <code>package.json</code> (<code>engines.node: &quot;&gt;=24&quot;</code>).</td>
+</tr>
+<tr>
+<td>Язык</td>
+<td>TypeScript (strict)</td>
+<td>Строгая типизация DTO, доменных функций и ответов API.</td>
+</tr>
+<tr>
+<td>Фреймворк</td>
+<td>Next.js, App Router (актуальная стабильная версия)</td>
+<td>Один проект: серверные компоненты для первичной отрисовки, клиентские компоненты для фильтров/форм/деталей, Route Handlers под <code>app/api/**/route.ts</code>. Одна ссылка, без CORS и отдельного backend.</td>
+</tr>
+<tr>
+<td>БД</td>
+<td>SQLite через <code>better-sqlite3</code></td>
+<td>Явные SQL-запросы, синхронный API, транзакции через <code>db.transaction(...)</code>, включённые внешние ключи.</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>Ant Design (<code>antd</code>), <code>@ant-design/nextjs-registry</code>, <code>ConfigProvider</code> с локалью <code>ruRU</code>, <code>dayjs</code></td>
+<td><code>AntdRegistry</code> в корневом <code>app/layout.tsx</code>, <code>ConfigProvider locale={ruRU}</code>, <code>dayjs.locale(&#39;ru&#39;)</code>. Компоненты: <code>Layout</code>, <code>Header</code>, <code>Card</code>, <code>Statistic</code>, <code>DatePicker.RangePicker</code>, <code>Tabs</code>, <code>Table</code>, <code>Form</code>, <code>InputNumber</code>, <code>Select</code>, <code>Modal</code>, <code>Drawer</code>, <code>Tag</code>, <code>Alert</code>, <code>Button</code>, <code>message</code>, <code>Descriptions</code>.</td>
+</tr>
+<tr>
+<td>Валидация</td>
+<td>Zod</td>
+<td>Схемы query-параметров и тел запросов; ошибки преобразуются в 400 с деталями по полям.</td>
+</tr>
+<tr>
+<td>Графики</td>
+<td><code>@ant-design/charts</code> / <code>@ant-design/plots</code> или inline SVG</td>
+<td>Простые столбчатые/круговые диаграммы на вкладке «Обзор»; допустима собственная SVG-реализация без тяжёлых зависимостей.</td>
+</tr>
+<tr>
+<td>Тесты</td>
+<td>Vitest + React Testing Library</td>
+<td>Unit-тесты FIFO и метрик, интеграционные тесты Route Handlers и доменных функций на тестовой БД, при необходимости компонентные тесты (jsdom).</td>
+</tr>
+<tr>
+<td>Форматирование</td>
+<td><code>Intl.NumberFormat(&#39;ru-RU&#39;)</code></td>
+<td>Рубли с двумя знаками (<code>6 900,00 ₽</code>), проценты с запятой (<code>23,33%</code>), даты <code>DD.MM.YYYY</code>.</td>
+</tr>
+</tbody></table>
+<p>Перечень зависимостей: runtime — <code>next</code>, <code>react</code>, <code>react-dom</code>, <code>antd</code>, <code>@ant-design/nextjs-registry</code>, <code>dayjs</code>, <code>better-sqlite3</code>, <code>zod</code>, при необходимости <code>@ant-design/charts</code> или <code>@ant-design/plots</code>; dev — <code>typescript</code>, <code>@types/node</code>, <code>@types/react</code>, <code>@types/react-dom</code>, <code>@types/better-sqlite3</code>, <code>vitest</code>, <code>@testing-library/react</code>, <code>@testing-library/jest-dom</code>, <code>jsdom</code>. Версии фиксируются в <code>package-lock.json</code>; <code>better-sqlite3</code> должен быть совместим с Node.js 24 (нативный модуль собирается/устанавливается при <code>npm ci</code>).</p>
+<h3>2.2. Требования к Next.js и работе с БД</h3>
+<ul>
+<li><code>next build</code> не должен открывать БД и читать <code>data/seed.json</code> из БД-зависимых модулей на этапе сборки: подключение к SQLite создаётся лениво при первом запросе/вызове <code>getDb()</code>, а не на верхнем уровне модулей.</li>
+<li>Страница <code>app/page.tsx</code> и все Route Handlers, обращающиеся к БД, экспортируют <code>export const dynamic = &#39;force-dynamic&#39;;</code> (и не используют статическую генерацию). Это гарантирует, что при <code>next build</code> не выполняется статический рендер с запросом к БД, а при каждом запросе читаются актуальные данные.</li>
+<li><code>getDb()</code> возвращает singleton-подключение (кэшируется в <code>globalThis</code>, чтобы переживать hot reload в dev), при первом вызове:<ol>
+<li>создаёт каталог для файла БД (<code>fs.mkdirSync(path.dirname(dbPath), { recursive: true })</code>);</li>
+<li>открывает БД <code>new Database(dbPath)</code> (путь: <code>process.env.DB_PATH ?? path.join(process.cwd(), &#39;data&#39;, &#39;app.db&#39;)</code>; для тестов допустим <code>:memory:</code>);</li>
+<li>выполняет <code>PRAGMA foreign_keys = ON;</code> и <code>PRAGMA journal_mode = WAL;</code> (для файловой БД), <code>PRAGMA busy_timeout = 5000;</code>;</li>
+<li>применяет <code>lib/schema.sql</code> (идемпотентные <code>CREATE TABLE IF NOT EXISTS</code> / <code>CREATE INDEX IF NOT EXISTS</code>);</li>
+<li>если таблица <code>products</code> пуста, загружает <code>data/seed.json</code> и выполняет полный пересчёт FIFO в одной транзакции.</li>
+</ol>
+</li>
+<li>Инициализация схемы и seed при старте/первом запросе идемпотентна: повторный вызов не дублирует данные. При пустом эфемерном диске после перезапуска Render БД автоматически создаётся и наполняется seed.</li>
+<li><code>POST /api/reset</code> очищает все таблицы, сбрасывает <code>sqlite_sequence</code>, заново загружает <code>data/seed.json</code> и пересчитывает FIFO в одной транзакции.</li>
+</ul>
+<h3>2.3. Деплой на Render Free</h3>
+<table>
+<thead>
+<tr>
+<th>Параметр</th>
+<th>Значение</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Тип сервиса</td>
+<td>Render Web Service, план Free, runtime Node.js</td>
+</tr>
+<tr>
+<td>Build Command</td>
+<td><code>npm ci &amp;&amp; npm run build</code></td>
+</tr>
+<tr>
+<td>Start Command</td>
+<td><code>npm start</code>, где <code>start</code> = <code>next start -H 0.0.0.0 -p $PORT</code></td>
+</tr>
+<tr>
+<td>Переменные окружения</td>
+<td><code>NODE_VERSION=24</code>; <code>PORT</code> Render задаёт автоматически и передаёт в процесс; <code>HOST=0.0.0.0</code> (значение по умолчанию для привязки); опционально <code>DB_PATH=data/app.db</code></td>
+</tr>
+<tr>
+<td>Файл БД</td>
+<td><code>data/app.db</code> создаётся в runtime каталоге приложения, в репозиторий не коммитится (<code>.gitignore</code>)</td>
+</tr>
+<tr>
+<td>Health check</td>
+<td><code>GET /</code> или <code>GET /api/dashboard</code> (после прогрева)</td>
+</tr>
+<tr>
+<td>Сброс демо-данных</td>
+<td><code>POST /api/reset</code> и кнопка «Сбросить данные» в интерфейсе</td>
+</tr>
+</tbody></table>
+<p>Ограничения Render Free, которые обязательно учесть и отразить в README:</p>
+<ul>
+<li><strong>Сон через 15 минут бездействия.</strong> Первый запрос после сна «разбудит» сервис; пробуждение занимает около 1 минуты. Интерфейс в это время может показывать загрузку, повторный запрос после прогрева должен открывать приложение.</li>
+<li><strong>Эфемерный диск.</strong> Файл <code>data/app.db</code> существует только в пределах жизни инстанса; при перезапуске, передеплое или переносе инстанса изменения теряются. Это приемлемо для демо: при первом запросе схема и seed создаются заново. Для сохранения данных нужен платный persistent disk или внешняя СУБД.</li>
+<li><strong>Один инстанс.</strong> SQLite-файл не предназначен для горизонтального масштабирования и общей файловой системы между инстансами; сервис запускается в одном экземпляре.</li>
+<li><strong>Сборка без БД.</strong> На этапе <code>next build</code> файла БД может не быть; сборка обязана проходить без обращений к БД благодаря ленивой инициализации и <code>force-dynamic</code>.</li>
+<li><strong>Бесплатный тариф не для production.</strong> Лимиты и условия Render могут меняться; прототип демонстрирует функциональность, а не обслуживает реальные финансовые данные.</li>
+</ul>
+<h2>3. Структура проекта</h2>
+<h3>3.1. Дерево каталогов (ориентир)</h3>
+<pre><code class="language-text">expim-prototype/
+├── app/
+│   ├── layout.tsx                    # AntdRegistry, ConfigProvider (ruRU), dayjs.locale(&#39;ru&#39;), metadata
+│   ├── page.tsx                      # серверная страница: force-dynamic, загрузка initial data, рендер DashboardClient
+│   ├── globals.css
+│   └── api/
+│       ├── dashboard/route.ts        # GET /api/dashboard
+│       ├── products/route.ts         # GET /api/products
+│       ├── marketplaces/route.ts     # GET /api/marketplaces
+│       ├── receipts/route.ts         # GET/POST /api/receipts
+│       ├── sales/route.ts            # GET/POST /api/sales
+│       ├── sales/[id]/details/route.ts  # GET /api/sales/:id/details
+│       ├── stock/route.ts            # GET /api/stock
+│       └── reset/route.ts            # POST /api/reset
+├── components/
+│   ├── DashboardClient.tsx           # клиентский контейнер: состояние периода, вкладки, загрузка данных
+│   ├── AppHeader.tsx                 # Header, DatePicker.RangePicker, кнопки действий, Popconfirm сброса
+│   ├── KpiCards.tsx                  # Card + Statistic: 6 KPI
+│   ├── OverviewTab.tsx               # графики по товарам и площадкам
+│   ├── ProductsTable.tsx             # Table по товарам, раскрытие/переход к детализации
+│   ├── MarketplacesTable.tsx         # Table по маркетплейсам
+│   ├── SalesTable.tsx                # Table продаж с expandable (FIFO, расходы)
+│   ├── ReceiptsTable.tsx             # Table поступлений
+│   ├── StockTable.tsx                # Table остатков на дату
+│   ├── ReceiptFormModal.tsx          # Modal + Form добавления поступления
+│   ├── SaleFormModal.tsx             # Modal + Form добавления продажи и расходов
+│   └── SaleDetailsDrawer.tsx         # Drawer детализации продажи
+├── lib/
+│   ├── db.ts                         # подключение SQLite, initDb, seedDb, resetDb, getDb
+│   ├── schema.sql                    # DDL SQLite (раздел 4.3)
+│   ├── accounting.ts                 # FIFO, полный пересчёт, метрики, отчёты, остатки, детализация
+│   ├── validation.ts                 # Zod-схемы query и DTO, InsufficientStockError, ProductNotFoundError
+│   ├── format.ts                     # форматирование рублей/процентов/дат для UI
+│   ├── report.sql                    # эталонный SQL-запрос отчётности (раздел 10)
+│   └── types.ts                      # общие типы DTO и ответов
+├── data/
+│   ├── seed.json                     # тестовые данные ТЗ (раздел 6)
+│   └── app.db                        # runtime SQLite, в .gitignore
+├── tests/
+│   ├── helpers.ts                    # createTestDb(), загрузка seed, фикстуры
+│   ├── accounting.test.ts            # FIFO, backdated-пересчёт, метрики, агрегации
+│   ├── api.test.ts                   # Route Handlers: 201/400/404/422, reset
+│   └── components.test.tsx           # React Testing Library: отображение KPI/«—» (jsdom)
+├── package.json
+├── package-lock.json
+├── next.config.ts
+├── tsconfig.json
+├── vitest.config.ts
+├── .gitignore                        # node_modules, .next, data/app.db*, .env*.local, coverage
+├── .node-version                     # 24
+└── README.md                         # запуск, деплой, ограничения, API, SQL, тестовые данные
+</code></pre>
+<h3>3.2. Назначение модулей и правила зависимостей</h3>
+<table>
+<thead>
+<tr>
+<th>Модуль</th>
+<th>Ответственность</th>
+<th>Не должен делать</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>lib/db.ts</code></td>
+<td>Открыть БД, применить <code>schema.sql</code>, загрузить seed при пустой БД, предоставить <code>resetDb</code>, <code>seedDb</code>, <code>getDb</code>; транзакции.</td>
+<td>Содержать бизнес-правила FIFO и расчёта метрик.</td>
+</tr>
+<tr>
+<td><code>lib/schema.sql</code></td>
+<td>DDL SQLite всех 7 таблиц и индексов.</td>
+<td>Содержать данные или запросы.</td>
+</tr>
+<tr>
+<td><code>lib/accounting.ts</code></td>
+<td><code>recalculateFifo(db)</code>, <code>getDashboard(db, from, to)</code>, <code>getProductsReport</code>, <code>getMarketplacesReport</code>, <code>getStock(db, date)</code>, <code>getSaleDetails(db, saleId)</code>, создание поступления/продажи с пересчётом. Чистые функции расчёта маржи и агрегации.</td>
+<td>Отвечать на HTTP-запросы и форматировать рубли.</td>
+</tr>
+<tr>
+<td><code>lib/validation.ts</code></td>
+<td>Zod-схемы query-параметров и DTO; типы ошибок валидации и бизнес-правил.</td>
+<td>Обращаться к SQLite.</td>
+</tr>
+<tr>
+<td><code>app/api/**/route.ts</code></td>
+<td>Парсинг запроса, Zod-валидация, вызов функций из <code>lib/accounting.ts</code>, преобразование ошибок в HTTP-статусы и JSON, <code>dynamic = &#39;force-dynamic&#39;</code>.</td>
+<td>Содержать SQL и бизнес-логику.</td>
+</tr>
+<tr>
+<td><code>app/page.tsx</code>, <code>components/**</code></td>
+<td>Серверная первичная отрисовка и клиентские компоненты Ant Design; загрузка данных через <code>/api/*</code> при смене периода, добавлении операций и сбросе.</td>
+<td>Напрямую обращаться к SQLite из браузера.</td>
+</tr>
+<tr>
+<td><code>tests/**</code></td>
+<td>Vitest: тестовая БД <code>:memory:</code>, seed, сценарии раздела 11.</td>
+<td>Зависеть от файла <code>data/app.db</code>.</td>
+</tr>
+</tbody></table>
+<p>Поток данных: UI → Route Handler → Zod → <code>lib/accounting.ts</code> → <code>lib/db.ts</code> → SQLite. После успешного <code>POST /api/receipts</code> или <code>POST /api/sales</code> сервер уже пересчитал FIFO и метрики в той же транзакции; клиент повторно запрашивает <code>GET /api/dashboard</code>, <code>/api/products</code>, <code>/api/marketplaces</code>, <code>/api/receipts</code>, <code>/api/sales</code>, <code>/api/stock</code> для текущего периода без полной перезагрузки страницы.</p>
+<h3>3.3. Скрипты <code>package.json</code></h3>
+<table>
+<thead>
+<tr>
+<th>Скрипт</th>
+<th>Команда</th>
+<th>Назначение</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dev</code></td>
+<td><code>next dev</code></td>
+<td>Локальная разработка, <a href="http://localhost:3000">http://localhost:3000</a>.</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td><code>next build</code></td>
+<td>Production-сборка без доступа к БД.</td>
+</tr>
+<tr>
+<td><code>start</code></td>
+<td><code>next start -H 0.0.0.0 -p ${PORT:-3000}</code></td>
+<td>Production-запуск; на Render <code>$PORT</code> задан средой. Допустима запись <code>next start -H 0.0.0.0 -p $PORT</code> при запуске через shell Render.</td>
+</tr>
+<tr>
+<td><code>test</code></td>
+<td><code>vitest</code></td>
+<td>Тесты в watch-режиме локально.</td>
+</tr>
+<tr>
+<td><code>test:run</code></td>
+<td><code>vitest run</code></td>
+<td>Однократный прогон тестов для CI и приёмки.</td>
+</tr>
+</tbody></table>
+<h2>4. Модель данных</h2>
+<h3>4.1. Соглашения и осознанные упрощения</h3>
+<ul>
+<li>СУБД прототипа — SQLite (файл <code>data/app.db</code>); включены внешние ключи (<code>PRAGMA foreign_keys = ON</code>).</li>
+<li>Первичные ключи — <code>INTEGER PRIMARY KEY AUTOINCREMENT</code>; внешние ключи — <code>INTEGER</code>.</li>
+<li>Даты — <code>TEXT</code> в формате <code>YYYY-MM-DD</code> с <code>CHECK</code>-проверкой формата; сравнение и сортировка строк корректны лексикографически.</li>
+<li>Суммы — <code>INTEGER</code> в копейках, суффикс <code>_kop</code>; количества — <code>INTEGER &gt; 0</code>.</li>
+<li><code>marketplace</code> — поле продажи со значениями <code>&#39;ozon&#39;</code>, <code>&#39;wb&#39;</code>; отдельной таблицы <code>marketplace_listings</code> в прототипе нет.</li>
+<li><strong>Одна строка на документ:</strong> поступление создаёт ровно одну партию (<code>stock_lots.receipt_id UNIQUE</code>, строка поступления объединена с партией), продажа содержит ровно одну строку (<code>sale_lines.sale_id UNIQUE</code>). Таблица <code>sale_lines</code> сохранена для соответствия канонической модели и ссылок <code>fifo_allocations.sale_line_id</code>.</li>
+<li><strong>Расходы продажи:</strong> одна строка <code>expenses</code> на продажу (<code>sale_id UNIQUE</code>) с разбивкой <code>commission_kop</code>, <code>logistics_kop</code>, <code>advertising_kop</code>; итог расхода продажи — сумма трёх полей.</li>
+<li><strong>Остатки без <code>stock_movements</code>:</strong> остаток партии вычисляется как <code>quantity_received - SUM(fifo_allocations.quantity)</code>, так как возвратов и прочих движений в прототипе нет.</li>
+<li><strong>Возвратов нет:</strong> в <code>fifo_allocations</code> только списания продаж; нет <code>return_line_id</code> и <code>allocation_type</code>.</li>
+<li><strong>Только добавление:</strong> API не изменяет и не удаляет отдельные поступления/продажи; сброс выполняется через <code>POST /api/reset</code>.</li>
+</ul>
+<h3>4.2. ER-диаграмма</h3>
+<figure><img src="assets/02-prototype-specification-diagram-1.png" alt="Диаграмма 1"><figcaption>Рисунок 1. Диаграмма к документу «Задание 2. Спецификация прототипа управленческой аналитики»</figcaption></figure>
+
+
+
+<h3>4.3. SQLite DDL (<code>lib/schema.sql</code>)</h3>
+<pre><code class="language-sql">-- Схема прототипа управленческой аналитики (SQLite).
+-- Денежные суммы хранятся в целых копейках (суффикс _kop); даты — TEXT &#39;YYYY-MM-DD&#39;.
+
+CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    internal_sku TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT &#39;шт&#39; CHECK (length(unit) &gt; 0),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE TABLE IF NOT EXISTS receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_number TEXT,
+    supplier TEXT,
+    occurred_at TEXT NOT NULL
+        CHECK (occurred_at GLOB &#39;[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]&#39;),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE INDEX IF NOT EXISTS receipts_occurred_idx ON receipts (occurred_at);
+
+-- Партия одновременно является строкой поступления: в прототипе одно поступление — одна партия.
+CREATE TABLE IF NOT EXISTS stock_lots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id INTEGER NOT NULL UNIQUE REFERENCES receipts(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    lot_date TEXT NOT NULL
+        CHECK (lot_date GLOB &#39;[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]&#39;),
+    quantity_received INTEGER NOT NULL CHECK (quantity_received &gt; 0),
+    unit_cost_kop INTEGER NOT NULL CHECK (unit_cost_kop &gt;= 0),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE INDEX IF NOT EXISTS stock_lots_fifo_idx
+    ON stock_lots (product_id, lot_date, id);
+
+CREATE TABLE IF NOT EXISTS sales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    marketplace TEXT NOT NULL CHECK (marketplace IN (&#39;ozon&#39;, &#39;wb&#39;)),
+    sale_number TEXT,
+    occurred_at TEXT NOT NULL
+        CHECK (occurred_at GLOB &#39;[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]&#39;),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE INDEX IF NOT EXISTS sales_occurred_idx ON sales (occurred_at);
+CREATE INDEX IF NOT EXISTS sales_marketplace_occurred_idx ON sales (marketplace, occurred_at);
+
+-- В прототипе у продажи ровно одна строка (sale_id UNIQUE).
+CREATE TABLE IF NOT EXISTS sale_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sale_id INTEGER NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity INTEGER NOT NULL CHECK (quantity &gt; 0),
+    unit_price_kop INTEGER NOT NULL CHECK (unit_price_kop &gt;= 0),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE INDEX IF NOT EXISTS sale_lines_product_idx ON sale_lines (product_id);
+
+-- Одна строка расходов на продажу с разбивкой по категориям.
+CREATE TABLE IF NOT EXISTS expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sale_id INTEGER NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,
+    commission_kop INTEGER NOT NULL DEFAULT 0 CHECK (commission_kop &gt;= 0),
+    logistics_kop INTEGER NOT NULL DEFAULT 0 CHECK (logistics_kop &gt;= 0),
+    advertising_kop INTEGER NOT NULL DEFAULT 0 CHECK (advertising_kop &gt;= 0),
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;))
+);
+
+CREATE TABLE IF NOT EXISTS fifo_allocations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sale_line_id INTEGER NOT NULL REFERENCES sale_lines(id) ON DELETE CASCADE,
+    stock_lot_id INTEGER NOT NULL REFERENCES stock_lots(id),
+    quantity INTEGER NOT NULL CHECK (quantity &gt; 0),
+    unit_cost_kop INTEGER NOT NULL CHECK (unit_cost_kop &gt;= 0),
+    cost_kop INTEGER GENERATED ALWAYS AS (quantity * unit_cost_kop) STORED,
+    created_at TEXT NOT NULL DEFAULT (datetime(&#39;now&#39;)),
+    UNIQUE (sale_line_id, stock_lot_id)
+);
+
+CREATE INDEX IF NOT EXISTS fifo_allocations_stock_lot_idx
+    ON fifo_allocations (stock_lot_id);
+</code></pre>
+<h3>4.4. Соответствие сущностям и таблицам документа 1</h3>
+<table>
+<thead>
+<tr>
+<th>Таблица/поле прототипа</th>
+<th>Сущность документа 1</th>
+<th>Таблица документа 1 (PostgreSQL)</th>
+<th>Что упрощено и как переносится</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>products</code></td>
+<td><code>product</code></td>
+<td><code>catalog.products</code></td>
+<td>Оставлены <code>internal_sku</code>, <code>name</code>, <code>unit</code>; необязательные <code>category</code>, <code>is_active</code> не входят в прототип.</td>
+</tr>
+<tr>
+<td><code>receipts</code></td>
+<td><code>receipt</code></td>
+<td><code>inventory.receipts</code></td>
+<td>Только шапка документа (<code>receipt_number</code>, <code>supplier</code>, <code>occurred_at</code>); <code>source</code>, <code>external_id</code>, <code>idempotency_key</code>, <code>raw_payload_id</code> отсутствуют — все операции ручные.</td>
+</tr>
+<tr>
+<td><code>stock_lots</code></td>
+<td><code>receipt_line</code> + <code>stock_lot</code></td>
+<td><code>inventory.receipt_lines</code>, <code>inventory.stock_lots</code></td>
+<td>Строка поступления объединена с партией: <code>receipt_id UNIQUE</code>, <code>product_id</code>, <code>lot_date</code> (= <code>receipts.occurred_at</code>), <code>quantity_received</code>, <code>unit_cost_kop</code>. При развитии разделяется на <code>receipt_lines</code> и <code>stock_lots</code> (1:1).</td>
+</tr>
+<tr>
+<td>Остаток партии (вычисляемый)</td>
+<td><code>stock_movement</code></td>
+<td><code>inventory.stock_movements</code></td>
+<td>Отдельная таблица движений не ведётся: остаток = <code>quantity_received − SUM(fifo_allocations.quantity)</code>; эквивалент суммы <code>quantity_delta</code> движений прихода <code>+quantity_received</code> и списаний <code>−quantity</code>.</td>
+</tr>
+<tr>
+<td><code>sales</code></td>
+<td><code>sale</code></td>
+<td><code>sales.sales</code></td>
+<td>Площадка хранится полем <code>marketplace</code> (<code>&#39;ozon&#39;</code>/<code>&#39;wb&#39;</code>); <code>account_id</code>, <code>external_id</code>, <code>status</code>, <code>source</code> отсутствуют; <code>sale_number</code> — человекочитаемый номер для UI.</td>
+</tr>
+<tr>
+<td><code>sale_lines</code></td>
+<td><code>sale_line</code></td>
+<td><code>sales.sale_lines</code></td>
+<td>Одна строка на продажу (<code>sale_id UNIQUE</code>); нет <code>listing_id</code> (привязки к <code>marketplace_listing</code>); <code>revenue_kop = quantity * unit_price_kop</code> вычисляется в запросах.</td>
+</tr>
+<tr>
+<td><code>expenses</code></td>
+<td><code>expense</code></td>
+<td><code>finance.expenses</code></td>
+<td>Вместо строк по категориям — одна строка на продажу с колонками <code>commission_kop</code>, <code>logistics_kop</code>, <code>advertising_kop</code>, что эквивалентно трём <code>expense</code> с категориями <code>commission</code>, <code>logistics</code>, <code>advertising</code> и <code>sale_id</code>. Расходы вне продаж (аренда, зарплаты, реклама периода) не поддерживаются.</td>
+</tr>
+<tr>
+<td><code>fifo_allocations</code></td>
+<td><code>fifo_allocation</code></td>
+<td><code>finance.fifo_allocations</code></td>
+<td>Только <code>allocation_type = &#39;sale&#39;</code>: нет <code>return_line_id</code> и обратных записей <code>return_reversal</code>; остальные поля совпадают (<code>sale_line_id</code>, <code>stock_lot_id</code>, <code>quantity</code>, <code>unit_cost_kop</code>, <code>cost_kop</code>).</td>
+</tr>
+<tr>
+<td>Поле <code>sales.marketplace</code></td>
+<td><code>marketplace_listing.marketplace</code> + <code>sale.marketplace</code></td>
+<td><code>catalog.marketplace_listings</code>, <code>sales.sales</code></td>
+<td>Отдельные листинги с внешними ID Ozon/WB не ведутся; товар продажи определяется через <code>sale_lines.product_id</code>.</td>
+</tr>
+<tr>
+<td>Не входят в прототип</td>
+<td><code>marketplace_listing</code>, <code>return</code>, <code>return_line</code>, <code>stock_movement</code>, <code>financial_operation</code>, <code>raw_payload</code>, <code>sync_run</code></td>
+<td><code>catalog.marketplace_listings</code>, <code>sales.returns</code>, <code>sales.return_lines</code>, <code>inventory.stock_movements</code>, <code>finance.financial_operations</code>, <code>integration.raw_payloads</code>, <code>integration.sync_runs</code></td>
+<td>Зарезервированы для развития по документу 1: возвраты и обратный FIFO, интеграции и идемпотентность, сверка с отчётами площадок.</td>
+</tr>
+</tbody></table>
+<p>Упрощение намеренное и не противоречит документу 1: логическое ядро (товар — партия — продажа — FIFO-списание — расход) сохранено, а правила и формулы переносимы на PostgreSQL-схему без изменения смысла.</p>
+<h3>4.5. Инварианты прототипа</h3>
+<ul>
+<li><code>stock_lots.receipt_id</code> уникален; <code>stock_lots.lot_date</code> равна <code>receipts.occurred_at</code> соответствующего поступления; <code>stock_lots.product_id</code> совпадает с товаром поступления.</li>
+<li><code>sale_lines.sale_id</code> уникален; <code>expenses.sale_id</code> уникален; каждая продажа имеет строку и строку расходов (нулевые значения допустимы).</li>
+<li><code>fifo_allocations.cost_kop</code> — генерируемый столбец <code>quantity * unit_cost_kop</code>; <code>unit_cost_kop</code> совпадает с <code>stock_lots.unit_cost_kop</code>.</li>
+<li>Для каждой строки продажи сумма <code>fifo_allocations.quantity</code> равна <code>sale_lines.quantity</code>; для каждой партии сумма списанных количеств не превышает <code>quantity_received</code>. Отрицательный остаток невозможен.</li>
+<li><code>fifo_allocations</code> — производные данные: после любого добавления поступления или продажи таблица полностью очищается и пересобирается в той же транзакции.</li>
+<li>Итоговые показатели по товарам, по площадкам и общий итог согласованы: сумма выручки/себестоимости/расходов/прибыли по товарам равна сумме по площадкам и общему итогу.</li>
+</ul>
+<h2>5. Бизнес-правила и расчёты</h2>
+<h3>5.1. FIFO-списание</h3>
+<p>Правила:</p>
+<ol>
+<li>Продажи обрабатываются в хронологическом порядке по дате продажи <code>sales.occurred_at</code>, при равной дате — по возрастанию <code>sales.id</code> (затем <code>sale_lines.id</code>, но в прототипе у продажи одна строка).</li>
+<li>Для продажи на дату <code>D</code> доступны партии того же товара с <code>stock_lots.lot_date &lt;= D</code> (поступление в тот же день уже доступно продаже этого дня: при равной дате поступление идёт раньше продажи).</li>
+<li>Партии перебираются в порядке <code>(stock_lots.lot_date ASC, stock_lots.id ASC)</code> (детерминированный tie-break по <code>id</code>).</li>
+<li>Из партии списывается <code>min(остаток партии, непокрытое количество строки продажи)</code>; создаётся строка <code>fifo_allocations</code> с <code>quantity</code>, <code>unit_cost_kop = stock_lots.unit_cost_kop</code> и вычисляемым <code>cost_kop</code>.</li>
+<li>Если после перебора всех доступных партий количество строки продажи не покрыто, продажа отклоняется целиком: ошибка <code>INSUFFICIENT_STOCK</code>, HTTP 422, транзакция откатывается, частичных записей нет.</li>
+<li>Остаток партии после всех списаний: <code>remaining = quantity_received − COALESCE(SUM(fifo_allocations.quantity), 0)</code>. Остаток товара — сумма остатков его партий; стоимость остатка — сумма <code>remaining * unit_cost_kop</code> по партиям.</li>
+</ol>
+<p>Псевдокод полного пересчёта:</p>
+<pre><code class="language-ts">function recalculateFifo(db: Database): void {
+  db.exec(&#39;DELETE FROM fifo_allocations&#39;);
+  const lines = db.prepare(`
+    SELECT sl.id AS sale_line_id, sl.product_id, sl.quantity, s.occurred_at
+    FROM sale_lines sl
+    JOIN sales s ON s.id = sl.sale_id
+    ORDER BY s.occurred_at ASC, s.id ASC, sl.id ASC
+  `).all();
+
+  for (const line of lines) {
+    let need = line.quantity;
+    const lots = db.prepare(`
+      SELECT l.id, l.lot_date, l.quantity_received, l.unit_cost_kop
+      FROM stock_lots l
+      WHERE l.product_id = ? AND l.lot_date &lt;= ?
+      ORDER BY l.lot_date ASC, l.id ASC
+    `).all(line.product_id, line.occurred_at);
+
+    for (const lot of lots) {
+      if (need === 0) break;
+      const used = db.prepare(`
+        SELECT COALESCE(SUM(quantity), 0) AS used
+        FROM fifo_allocations WHERE stock_lot_id = ?
+      `).get(lot.id).used;
+      const available = lot.quantity_received - used;
+      if (available &lt;= 0) continue;
+      const take = Math.min(available, need);
+      db.prepare(`
+        INSERT INTO fifo_allocations (sale_line_id, stock_lot_id, quantity, unit_cost_kop)
+        VALUES (?, ?, ?, ?)
+      `).run(line.sale_line_id, lot.id, take, lot.unit_cost_kop);
+      need -= take;
+    }
+    if (need &gt; 0) {
+      throw new InsufficientStockError(line.product_id, line.occurred_at, line.quantity, line.quantity - need);
+    }
+  }
+}
+</code></pre>
+<p>Примечания к реализации:</p>
+<ul>
+<li>Так как <code>DELETE FROM fifo_allocations</code> выполняется в начале, при обходе партий суммировать использование можно и по уже пересчитанным строкам; запрос <code>SUM(quantity)</code> по <code>stock_lot_id</code> корректен. Эквивалентная оптимизация — вести массив остатков в памяти; результат детерминированно совпадает.</li>
+<li>Сортировка продаж <code>(occurred_at, sale id)</code> и партий <code>(lot_date, id)</code> полностью задаёт результат; при равной дате поступление всегда доступно продаже (условие <code>lot_date &lt;= occurred_at</code>).</li>
+<li>В прототипе полный пересчёт истории допустим и обязателен после каждого изменения (см. документ 1, раздел 5.4): объём данных мал, а результат совпадает с инкрементальным пересчётом от минимальной затронутой даты.</li>
+</ul>
+<h3>5.2. Транзакции, пересчёт и ошибка 422</h3>
+<ul>
+<li><code>POST /api/receipts</code>: в одной транзакции <code>db.transaction(...)</code> вставляются <code>receipts</code> и <code>stock_lots</code>, затем вызывается <code>recalculateFifo(db)</code>. Ошибка на любом шаге откатывает всё.</li>
+<li><code>POST /api/sales</code>: в одной транзакции вставляются <code>sales</code>, <code>sale_lines</code>, <code>expenses</code>, затем вызывается <code>recalculateFifo(db)</code>. Если новой продаже (или любой другой продаже при пересчёте) не хватает остатка, выбрасывается <code>InsufficientStockError</code>, транзакция откатывается: не сохраняются ни продажа, ни строка, ни расходы, ни изменения <code>fifo_allocations</code>.</li>
+<li><code>POST /api/reset</code> и первичная загрузка seed также выполняют полный пересчёт в одной транзакции.</li>
+<li><code>InsufficientStockError</code> содержит <code>product_id</code>, <code>date</code>, <code>required</code>, <code>available</code>; Route Handler преобразует его в HTTP 422 с кодом <code>INSUFFICIENT_STOCK</code> и понятным сообщением на русском.</li>
+<li>Ошибка «товар не найден» при создании поступления/продажи (<code>product_id</code> отсутствует в <code>products</code>) — HTTP 422 с кодом <code>PRODUCT_NOT_FOUND</code> (формат запроса корректен, но ссылка на сущность невалидна по смыслу).</li>
+<li>Валидационные ошибки Zod (формат даты, нецелые/отрицательные копейки, <code>from &gt; to</code>, неизвестная площадка, лишние поля) — HTTP 400 с кодом <code>VALIDATION_ERROR</code> и списком полей.</li>
+</ul>
+<h3>5.3. Формулы показателей</h3>
+<table>
+<thead>
+<tr>
+<th>Показатель</th>
+<th>Формула (в копейках)</th>
+<th>Пояснение</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Выручка строки продажи</td>
+<td><code>revenue_kop = quantity * unit_price_kop</code></td>
+<td>Цена за единицу в копейках.</td>
+</tr>
+<tr>
+<td>Себестоимость строки продажи</td>
+<td><code>cost_kop = SUM(fifo_allocations.cost_kop)</code> по <code>sale_line_id</code></td>
+<td>Сумма FIFO-списаний; при отсутствии списаний (невозможно для валидной продажи) — 0.</td>
+</tr>
+<tr>
+<td>Расходы продажи</td>
+<td><code>expenses_kop = commission_kop + logistics_kop + advertising_kop</code></td>
+<td>Разбивка хранится в <code>expenses</code>; отсутствующая строка расходов трактуется как нули.</td>
+</tr>
+<tr>
+<td>Прибыль</td>
+<td><code>profit_kop = revenue_kop − cost_kop − expenses_kop</code></td>
+<td>Может быть отрицательной.</td>
+</tr>
+<tr>
+<td>Маржинальность</td>
+<td><code>margin_pct = revenue_kop &gt; 0 ? round(profit_kop * 10000 / revenue_kop) / 100 : null</code></td>
+<td>Округление до 2 знаков; при выручке 0 API возвращает <code>null</code>, UI показывает «—». Целочисленное <code>Math.round</code> исключает ошибки плавающей точки.</td>
+</tr>
+<tr>
+<td>Стоимость остатка</td>
+<td><code>value_kop = SUM(remaining * stock_lots.unit_cost_kop)</code></td>
+<td><code>remaining = quantity_received − использовано в FIFO на дату</code>.</td>
+</tr>
+</tbody></table>
+<p>Правила агрегации:</p>
+<ul>
+<li>Выручка, себестоимость, расходы и прибыль аддитивны: показатели за период суммируются по строкам продаж (и расходам этих продаж).</li>
+<li>Маржинальность не суммируется: она всегда пересчитывается как <code>прибыль / выручка</code> на уровне агрегата (общий итог, товар, площадка).</li>
+<li>Округление маржинальности выполняется только в конце, после суммирования прибыли и выручки.</li>
+<li>Денежные поля API возвращают целые копейки; в UI перевод в рубли выполняется только при отображении (<code>kop / 100</code>).</li>
+</ul>
+<h3>5.4. Период отчёта и остатки на дату</h3>
+<ul>
+<li>Параметры <code>from</code> и <code>to</code> задают включительный интервал по дате продажи <code>sales.occurred_at</code>: <code>from &lt;= occurred_at &lt;= to</code>. Фильтр периода применяется к выручке, себестоимости, расходам, прибыли, маржинальности и списку продаж.</li>
+<li>Расходы продажи попадают в период по дате продажи (отдельной даты у <code>expenses</code> нет).</li>
+<li>Остатки и стоимость остатков на конец периода считаются на дату <code>to</code>: учитываются партии с <code>lot_date &lt;= to</code> и все FIFO-списания продаж с <code>sales.occurred_at &lt;= to</code> (в том числе продаж, не попавших в отчётный период, если они были раньше/в пределах <code>to</code>).</li>
+<li>Для <code>GET /api/stock?date=</code> используется переданная дата <code>date</code>; если параметр не передан — последняя дата операций в БД (максимум из <code>receipts.occurred_at</code> и <code>sales.occurred_at</code>; для seed — <code>2025-12-07</code>).</li>
+<li>Если <code>from</code> и <code>to</code> не переданы, период по умолчанию — полный диапазон данных: <code>from = MIN(дата операций)</code>, <code>to = MAX(дата операций)</code> по <code>receipts</code> и <code>sales</code> (для seed — <code>2025-12-01</code> … <code>2025-12-07</code>). Если передана только одна граница — 400 <code>VALIDATION_ERROR</code>. Если БД пуста — <code>period.from = null</code>, <code>period.to = null</code>, метрики нулевые, <code>margin_pct = null</code>.</li>
+<li>В интерфейсе при загрузке RangePicker заполняется датами периода по умолчанию; изменение периода перезапрашивает KPI, товары, площадки, операции и остатки на дату <code>to</code>.</li>
+</ul>
+<h3>5.5. Возвраты</h3>
+<p>Возвраты в прототипе не реализуются: в тестовых данных и функциональных требованиях их нет. Модель прототипа не содержит <code>return</code>/<code>return_line</code>, а <code>fifo_allocations</code> — только списания продаж. Расширение возвратов (обратные записи <code>return_reversal</code>, восстановление партий, пересчёт от минимальной затронутой даты) описано в документе 1 (разделы 5.3, 5.4) и разделе 13.</p>
+<h3>5.6. Валидация входных данных</h3>
+<table>
+<thead>
+<tr>
+<th>Поле / параметр</th>
+<th>Правило</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>from</code>, <code>to</code>, <code>date</code>, <code>occurred_at</code></td>
+<td>Строка <code>YYYY-MM-DD</code>, существующая календарная дата; для периода <code>from &lt;= to</code>; обе границы передаются вместе или не передаются.</td>
+</tr>
+<tr>
+<td><code>marketplace</code></td>
+<td>Одно из <code>&#39;ozon&#39;</code>, <code>&#39;wb&#39;</code>.</td>
+</tr>
+<tr>
+<td><code>product_id</code></td>
+<td>Целое положительное число; товар должен существовать (иначе 422).</td>
+</tr>
+<tr>
+<td><code>quantity</code></td>
+<td>Целое число <code>&gt;= 1</code>.</td>
+</tr>
+<tr>
+<td><code>unit_price_kop</code>, <code>unit_cost_kop</code></td>
+<td>Целое число <code>&gt;= 0</code> (копейки).</td>
+</tr>
+<tr>
+<td><code>commission_kop</code>, <code>logistics_kop</code>, <code>advertising_kop</code></td>
+<td>Целые числа <code>&gt;= 0</code>, по умолчанию 0.</td>
+</tr>
+<tr>
+<td><code>receipt_number</code>, <code>sale_number</code>, <code>supplier</code></td>
+<td>Необязательные строки, обрезанные от пробелов, разумная длина (до 200 символов).</td>
+</tr>
+<tr>
+<td>Лишние поля</td>
+<td>Запрещены (<code>z.object(...).strict()</code>), ошибка 400.</td>
+</tr>
+</tbody></table>
+<h2>6. Тестовые данные</h2>
+<p>Тестовые данные из ТЗ хранятся в <code>data/seed.json</code> и загружаются идемпотентно: при первом запуске пустой БД и при <code>POST /api/reset</code>. Числа в БД — копейки; в таблицах ниже указаны рубли и копейки.</p>
+<h3>6.1. Товары</h3>
+<table>
+<thead>
+<tr>
+<th align="right"><code>id</code></th>
+<th><code>internal_sku</code></th>
+<th><code>name</code></th>
+<th><code>unit</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1</td>
+<td><code>A</code></td>
+<td>Товар А</td>
+<td>шт</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td><code>B</code></td>
+<td>Товар Б</td>
+<td>шт</td>
+</tr>
+</tbody></table>
+<h3>6.2. Поступления и партии</h3>
+<p>Каждое поступление создаёт шапку <code>receipts</code> и одну партию <code>stock_lots</code> с той же датой.</p>
+<table>
+<thead>
+<tr>
+<th align="right">Поступление <code>id</code></th>
+<th>Номер</th>
+<th>Поставщик</th>
+<th>Дата</th>
+<th>Товар</th>
+<th align="right">Кол-во</th>
+<th align="right">Цена закупки, ₽</th>
+<th align="right"><code>unit_cost_kop</code></th>
+<th align="right">Партия <code>id</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1</td>
+<td>П-001</td>
+<td>Поставщик 1</td>
+<td>01.12.2025</td>
+<td>Товар А (id 1)</td>
+<td align="right">1</td>
+<td align="right">800,00</td>
+<td align="right">80000</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td>П-002</td>
+<td>Поставщик 1</td>
+<td>03.12.2025</td>
+<td>Товар А (id 1)</td>
+<td align="right">3</td>
+<td align="right">1 000,00</td>
+<td align="right">100000</td>
+<td align="right">2</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td>П-003</td>
+<td>Поставщик 2</td>
+<td>04.12.2025</td>
+<td>Товар Б (id 2)</td>
+<td align="right">5</td>
+<td align="right">600,00</td>
+<td align="right">60000</td>
+<td align="right">3</td>
+</tr>
+</tbody></table>
+<p>Суммы поступлений (справочно): 800,00 ₽ (80000 коп.), 3 000,00 ₽ (300000 коп.), 3 000,00 ₽ (300000 коп.).</p>
+<h3>6.3. Продажи</h3>
+<table>
+<thead>
+<tr>
+<th align="right">Продажа <code>id</code></th>
+<th>Номер</th>
+<th>Площадка</th>
+<th>Дата</th>
+<th>Товар</th>
+<th align="right">Кол-во</th>
+<th align="right">Цена продажи, ₽</th>
+<th align="right"><code>unit_price_kop</code></th>
+<th align="right">Выручка, ₽</th>
+<th align="right">Выручка, коп.</th>
+<th align="right">Строка <code>id</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1</td>
+<td>OZ-001</td>
+<td>Ozon (<code>ozon</code>)</td>
+<td>05.12.2025</td>
+<td>Товар А</td>
+<td align="right">2</td>
+<td align="right">1 500,00</td>
+<td align="right">150000</td>
+<td align="right">3 000,00</td>
+<td align="right">300000</td>
+<td align="right">1</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td>WB-001</td>
+<td>Wildberries (<code>wb</code>)</td>
+<td>06.12.2025</td>
+<td>Товар А</td>
+<td align="right">1</td>
+<td align="right">1 500,00</td>
+<td align="right">150000</td>
+<td align="right">1 500,00</td>
+<td align="right">150000</td>
+<td align="right">2</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td>OZ-002</td>
+<td>Ozon (<code>ozon</code>)</td>
+<td>07.12.2025</td>
+<td>Товар Б</td>
+<td align="right">2</td>
+<td align="right">1 200,00</td>
+<td align="right">120000</td>
+<td align="right">2 400,00</td>
+<td align="right">240000</td>
+<td align="right">3</td>
+</tr>
+</tbody></table>
+<h3>6.4. Расходы продаж</h3>
+<table>
+<thead>
+<tr>
+<th align="right">Продажа <code>id</code></th>
+<th align="right">Комиссия, ₽ (коп.)</th>
+<th align="right">Логистика, ₽ (коп.)</th>
+<th align="right">Реклама, ₽ (коп.)</th>
+<th align="right">Итого, ₽ (коп.)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1 (Ozon, Товар А)</td>
+<td align="right">330,00 (33000)</td>
+<td align="right">120,00 (12000)</td>
+<td align="right">100,00 (10000)</td>
+<td align="right">550,00 (55000)</td>
+</tr>
+<tr>
+<td align="right">2 (WB, Товар А)</td>
+<td align="right">180,00 (18000)</td>
+<td align="right">70,00 (7000)</td>
+<td align="right">50,00 (5000)</td>
+<td align="right">300,00 (30000)</td>
+</tr>
+<tr>
+<td align="right">3 (Ozon, Товар Б)</td>
+<td align="right">264,00 (26400)</td>
+<td align="right">96,00 (9600)</td>
+<td align="right">80,00 (8000)</td>
+<td align="right">440,00 (44000)</td>
+</tr>
+<tr>
+<td align="right"><strong>Итого</strong></td>
+<td align="right"><strong>774,00 (77400)</strong></td>
+<td align="right"><strong>286,00 (28600)</strong></td>
+<td align="right"><strong>230,00 (23000)</strong></td>
+<td align="right"><strong>1 290,00 (129000)</strong></td>
+</tr>
+</tbody></table>
+<h3>6.5. <code>data/seed.json</code></h3>
+<pre><code class="language-json">{
+  &quot;products&quot;: [
+    { &quot;id&quot;: 1, &quot;internal_sku&quot;: &quot;A&quot;, &quot;name&quot;: &quot;Товар А&quot;, &quot;unit&quot;: &quot;шт&quot; },
+    { &quot;id&quot;: 2, &quot;internal_sku&quot;: &quot;B&quot;, &quot;name&quot;: &quot;Товар Б&quot;, &quot;unit&quot;: &quot;шт&quot; }
+  ],
+  &quot;receipts&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;receipt_number&quot;: &quot;П-001&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 1&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-01&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;quantity&quot;: 1,
+      &quot;unit_cost_kop&quot;: 80000
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;receipt_number&quot;: &quot;П-002&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 1&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-03&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;quantity&quot;: 3,
+      &quot;unit_cost_kop&quot;: 100000
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;receipt_number&quot;: &quot;П-003&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 2&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-04&quot;,
+      &quot;product_id&quot;: 2,
+      &quot;quantity&quot;: 5,
+      &quot;unit_cost_kop&quot;: 60000
+    }
+  ],
+  &quot;sales&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;marketplace&quot;: &quot;ozon&quot;,
+      &quot;sale_number&quot;: &quot;OZ-001&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-05&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price_kop&quot;: 150000,
+      &quot;expenses&quot;: {
+        &quot;commission_kop&quot;: 33000,
+        &quot;logistics_kop&quot;: 12000,
+        &quot;advertising_kop&quot;: 10000
+      }
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;marketplace&quot;: &quot;wb&quot;,
+      &quot;sale_number&quot;: &quot;WB-001&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-06&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;quantity&quot;: 1,
+      &quot;unit_price_kop&quot;: 150000,
+      &quot;expenses&quot;: {
+        &quot;commission_kop&quot;: 18000,
+        &quot;logistics_kop&quot;: 7000,
+        &quot;advertising_kop&quot;: 5000
+      }
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;marketplace&quot;: &quot;ozon&quot;,
+      &quot;sale_number&quot;: &quot;OZ-002&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-07&quot;,
+      &quot;product_id&quot;: 2,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price_kop&quot;: 120000,
+      &quot;expenses&quot;: {
+        &quot;commission_kop&quot;: 26400,
+        &quot;logistics_kop&quot;: 9600,
+        &quot;advertising_kop&quot;: 8000
+      }
+    }
+  ]
+}
+</code></pre>
+<h3>6.6. Порядок загрузки seed и сброса</h3>
+<ol>
+<li>Открыть транзакцию (<code>db.transaction(...)</code>).</li>
+<li>Для <code>resetDb</code>: удалить данные в порядке внешних ключей — <code>fifo_allocations</code>, <code>expenses</code>, <code>sale_lines</code>, <code>sales</code>, <code>stock_lots</code>, <code>receipts</code>, <code>products</code>; выполнить <code>DELETE FROM sqlite_sequence</code> (сброс AUTOINCREMENT). Для первичной загрузки пустой БД шаг пропускается.</li>
+<li>Вставить <code>products</code> с указанными <code>id</code>.</li>
+<li>Для каждого элемента <code>receipts</code>: вставить шапку <code>receipts</code> (<code>id</code>, <code>receipt_number</code>, <code>supplier</code>, <code>occurred_at</code>) и партию <code>stock_lots</code> (<code>receipt_id = receipt.id</code>, <code>product_id</code>, <code>lot_date = occurred_at</code>, <code>quantity_received = quantity</code>, <code>unit_cost_kop</code>). Партии получают <code>id</code> 1, 2, 3 в порядке массива.</li>
+<li>Для каждого элемента <code>sales</code>: вставить <code>sales</code> (<code>id</code>, <code>marketplace</code>, <code>sale_number</code>, <code>occurred_at</code>), строку <code>sale_lines</code> (<code>sale_id</code>, <code>product_id</code>, <code>quantity</code>, <code>unit_price_kop</code>) и <code>expenses</code> (<code>sale_id</code>, <code>commission_kop</code>, <code>logistics_kop</code>, <code>advertising_kop</code>). Строки и расходы получают <code>id</code> 1, 2, 3 в порядке массива.</li>
+<li>Вызвать <code>recalculateFifo(db)</code> — создаются 4 строки <code>fifo_allocations</code> (см. раздел 7.1).</li>
+<li>Зафиксировать транзакцию. Ожидаемые количества после seed/reset: <code>products</code> — 2, <code>receipts</code> — 3, <code>stock_lots</code> — 3, <code>sales</code> — 3, <code>sale_lines</code> — 3, <code>expenses</code> — 3, <code>fifo_allocations</code> — 4.</li>
+</ol>
+<p>Эталонное состояние БД после загрузки seed в виде SQL (используется в тестах и при проверке SQL-запроса):</p>
+<pre><code class="language-sql">INSERT INTO products (id, internal_sku, name, unit) VALUES
+    (1, &#39;A&#39;, &#39;Товар А&#39;, &#39;шт&#39;),
+    (2, &#39;B&#39;, &#39;Товар Б&#39;, &#39;шт&#39;);
+
+INSERT INTO receipts (id, receipt_number, supplier, occurred_at) VALUES
+    (1, &#39;П-001&#39;, &#39;Поставщик 1&#39;, &#39;2025-12-01&#39;),
+    (2, &#39;П-002&#39;, &#39;Поставщик 1&#39;, &#39;2025-12-03&#39;),
+    (3, &#39;П-003&#39;, &#39;Поставщик 2&#39;, &#39;2025-12-04&#39;);
+
+INSERT INTO stock_lots (id, receipt_id, product_id, lot_date, quantity_received, unit_cost_kop) VALUES
+    (1, 1, 1, &#39;2025-12-01&#39;, 1, 80000),
+    (2, 2, 1, &#39;2025-12-03&#39;, 3, 100000),
+    (3, 3, 2, &#39;2025-12-04&#39;, 5, 60000);
+
+INSERT INTO sales (id, marketplace, sale_number, occurred_at) VALUES
+    (1, &#39;ozon&#39;, &#39;OZ-001&#39;, &#39;2025-12-05&#39;),
+    (2, &#39;wb&#39;, &#39;WB-001&#39;, &#39;2025-12-06&#39;),
+    (3, &#39;ozon&#39;, &#39;OZ-002&#39;, &#39;2025-12-07&#39;);
+
+INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop) VALUES
+    (1, 1, 1, 2, 150000),
+    (2, 2, 1, 1, 150000),
+    (3, 3, 2, 2, 120000);
+
+INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop) VALUES
+    (1, 1, 33000, 12000, 10000),
+    (2, 2, 18000, 7000, 5000),
+    (3, 3, 26400, 9600, 8000);
+
+INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cost_kop) VALUES
+    (1, 1, 1, 1, 80000),
+    (2, 1, 2, 1, 100000),
+    (3, 2, 2, 1, 100000),
+    (4, 3, 3, 2, 60000);
+</code></pre>
+<h2>7. Ожидаемые результаты</h2>
+<h3>7.1. FIFO-списания</h3>
+<table>
+<thead>
+<tr>
+<th>Продажа</th>
+<th>Товар</th>
+<th align="right">Кол-во</th>
+<th>FIFO-списание</th>
+<th align="right">Себестоимость, ₽</th>
+<th align="right">Себестоимость, коп.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>05.12, Ozon, OZ-001</td>
+<td>Товар А</td>
+<td align="right">2</td>
+<td>партия 1 (01.12): 1 × 800,00 ₽ + партия 2 (03.12): 1 × 1 000,00 ₽</td>
+<td align="right">1 800,00</td>
+<td align="right">180000</td>
+</tr>
+<tr>
+<td>06.12, WB, WB-001</td>
+<td>Товар А</td>
+<td align="right">1</td>
+<td>партия 2 (03.12): 1 × 1 000,00 ₽</td>
+<td align="right">1 000,00</td>
+<td align="right">100000</td>
+</tr>
+<tr>
+<td>07.12, Ozon, OZ-002</td>
+<td>Товар Б</td>
+<td align="right">2</td>
+<td>партия 3 (04.12): 2 × 600,00 ₽</td>
+<td align="right">1 200,00</td>
+<td align="right">120000</td>
+</tr>
+</tbody></table>
+<p>По товару А: продажа 05.12 Ozon 2 шт = 1 800,00 ₽ (800 + 1 000), продажа 06.12 WB 1 шт = 1 000,00 ₽, итого себестоимость 2 800,00 ₽ (280000 коп.). По товару Б: продажа 07.12 Ozon 2 шт = 1 200,00 ₽ (120000 коп.).</p>
+<h3>7.2. Остатки на 07.12.2025</h3>
+<table>
+<thead>
+<tr>
+<th>Товар</th>
+<th>Партия</th>
+<th align="right">Дата партии</th>
+<th align="right">Получено</th>
+<th align="right">Израсходовано</th>
+<th align="right">Остаток, шт</th>
+<th align="right">Себестоимость ед., ₽ (коп.)</th>
+<th align="right">Стоимость остатка, ₽ (коп.)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Товар А</td>
+<td>1</td>
+<td align="right">01.12.2025</td>
+<td align="right">1</td>
+<td align="right">1</td>
+<td align="right">0</td>
+<td align="right">800,00 (80000)</td>
+<td align="right">0,00 (0)</td>
+</tr>
+<tr>
+<td>Товар А</td>
+<td>2</td>
+<td align="right">03.12.2025</td>
+<td align="right">3</td>
+<td align="right">2</td>
+<td align="right">1</td>
+<td align="right">1 000,00 (100000)</td>
+<td align="right">1 000,00 (100000)</td>
+</tr>
+<tr>
+<td>Товар Б</td>
+<td>3</td>
+<td align="right">04.12.2025</td>
+<td align="right">5</td>
+<td align="right">2</td>
+<td align="right">3</td>
+<td align="right">600,00 (60000)</td>
+<td align="right">1 800,00 (180000)</td>
+</tr>
+<tr>
+<td><strong>Итого</strong></td>
+<td></td>
+<td align="right"></td>
+<td align="right"><strong>9</strong></td>
+<td align="right"><strong>5</strong></td>
+<td align="right"><strong>4</strong></td>
+<td align="right"></td>
+<td align="right"><strong>2 800,00 (280000)</strong></td>
+</tr>
+</tbody></table>
+<p>Остаток Товара А — 1 шт × 1 000,00 = 1 000,00 ₽; остаток Товара Б — 3 шт × 600,00 = 1 800,00 ₽; суммарная стоимость остатков — 2 800,00 ₽ (280000 коп.).</p>
+<h3>7.3. Итоговые показатели за 01.12–07.12.2025</h3>
+<table>
+<thead>
+<tr>
+<th>Показатель</th>
+<th align="right">Значение, ₽</th>
+<th align="right">Значение, коп.</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Выручка</td>
+<td align="right">6 900,00</td>
+<td align="right">690000</td>
+</tr>
+<tr>
+<td>Себестоимость</td>
+<td align="right">4 000,00</td>
+<td align="right">400000</td>
+</tr>
+<tr>
+<td>Расходы</td>
+<td align="right">1 290,00</td>
+<td align="right">129000</td>
+</tr>
+<tr>
+<td>Прибыль</td>
+<td align="right">1 610,00</td>
+<td align="right">161000</td>
+</tr>
+<tr>
+<td>Маржинальность</td>
+<td align="right">23,33%</td>
+<td align="right">—</td>
+</tr>
+<tr>
+<td>Стоимость остатков на 07.12.2025</td>
+<td align="right">2 800,00</td>
+<td align="right">280000</td>
+</tr>
+</tbody></table>
+<p>Проверка: выручка 3 000 + 1 500 + 2 400 = 6 900,00 ₽; себестоимость 1 800 + 1 000 + 1 200 = 4 000,00 ₽; расходы 550 + 300 + 440 = 1 290,00 ₽; прибыль 6 900 − 4 000 − 1 290 = 1 610,00 ₽; маржинальность 1 610 / 6 900 = 23,33%; остатки 1 000 + 1 800 = 2 800,00 ₽.</p>
+<h3>7.4. Показатели по товарам</h3>
+<table>
+<thead>
+<tr>
+<th>Товар</th>
+<th align="right">Продано, шт</th>
+<th align="right">Выручка, ₽ (коп.)</th>
+<th align="right">Себестоимость, ₽ (коп.)</th>
+<th align="right">Расходы, ₽ (коп.)</th>
+<th align="right">Прибыль, ₽ (коп.)</th>
+<th align="right">Маржинальность</th>
+<th align="right">Остаток, шт</th>
+<th align="right">Стоимость остатка, ₽ (коп.)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Товар А</td>
+<td align="right">3</td>
+<td align="right">4 500,00 (450000)</td>
+<td align="right">2 800,00 (280000)</td>
+<td align="right">850,00 (85000)</td>
+<td align="right">850,00 (85000)</td>
+<td align="right">18,89%</td>
+<td align="right">1</td>
+<td align="right">1 000,00 (100000)</td>
+</tr>
+<tr>
+<td>Товар Б</td>
+<td align="right">2</td>
+<td align="right">2 400,00 (240000)</td>
+<td align="right">1 200,00 (120000)</td>
+<td align="right">440,00 (44000)</td>
+<td align="right">760,00 (76000)</td>
+<td align="right">31,67%</td>
+<td align="right">3</td>
+<td align="right">1 800,00 (180000)</td>
+</tr>
+<tr>
+<td><strong>Итого</strong></td>
+<td align="right"><strong>5</strong></td>
+<td align="right"><strong>6 900,00 (690000)</strong></td>
+<td align="right"><strong>4 000,00 (400000)</strong></td>
+<td align="right"><strong>1 290,00 (129000)</strong></td>
+<td align="right"><strong>1 610,00 (161000)</strong></td>
+<td align="right"><strong>23,33%</strong></td>
+<td align="right"><strong>4</strong></td>
+<td align="right"><strong>2 800,00 (280000)</strong></td>
+</tr>
+</tbody></table>
+<h3>7.5. Показатели по маркетплейсам</h3>
+<table>
+<thead>
+<tr>
+<th>Площадка</th>
+<th align="right">Выручка, ₽ (коп.)</th>
+<th align="right">Себестоимость, ₽ (коп.)</th>
+<th align="right">Расходы, ₽ (коп.)</th>
+<th align="right">Прибыль, ₽ (коп.)</th>
+<th align="right">Маржинальность</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ozon</td>
+<td align="right">5 400,00 (540000)</td>
+<td align="right">3 000,00 (300000)</td>
+<td align="right">990,00 (99000)</td>
+<td align="right">1 410,00 (141000)</td>
+<td align="right">26,11%</td>
+</tr>
+<tr>
+<td>Wildberries (WB)</td>
+<td align="right">1 500,00 (150000)</td>
+<td align="right">1 000,00 (100000)</td>
+<td align="right">300,00 (30000)</td>
+<td align="right">200,00 (20000)</td>
+<td align="right">13,33%</td>
+</tr>
+<tr>
+<td><strong>Итого</strong></td>
+<td align="right"><strong>6 900,00 (690000)</strong></td>
+<td align="right"><strong>4 000,00 (400000)</strong></td>
+<td align="right"><strong>1 290,00 (129000)</strong></td>
+<td align="right"><strong>1 610,00 (161000)</strong></td>
+<td align="right"><strong>23,33%</strong></td>
+</tr>
+</tbody></table>
+<h3>7.6. Показатели по конкретным продажам</h3>
+<table>
+<thead>
+<tr>
+<th>Продажа</th>
+<th align="right">Выручка, ₽ (коп.)</th>
+<th align="right">Себестоимость, ₽ (коп.)</th>
+<th align="right">Расходы, ₽ (коп.)</th>
+<th align="right">Прибыль, ₽ (коп.)</th>
+<th align="right">Маржинальность</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1 (Ozon, Товар А)</td>
+<td align="right">3 000,00 (300000)</td>
+<td align="right">1 800,00 (180000)</td>
+<td align="right">550,00 (55000)</td>
+<td align="right">650,00 (65000)</td>
+<td align="right">21,67%</td>
+</tr>
+<tr>
+<td>2 (WB, Товар А)</td>
+<td align="right">1 500,00 (150000)</td>
+<td align="right">1 000,00 (100000)</td>
+<td align="right">300,00 (30000)</td>
+<td align="right">200,00 (20000)</td>
+<td align="right">13,33%</td>
+</tr>
+<tr>
+<td>3 (Ozon, Товар Б)</td>
+<td align="right">2 400,00 (240000)</td>
+<td align="right">1 200,00 (120000)</td>
+<td align="right">440,00 (44000)</td>
+<td align="right">760,00 (76000)</td>
+<td align="right">31,67%</td>
+</tr>
+</tbody></table>
+<h2>8. Интерфейс руководителя</h2>
+<p>Интерфейс — одна страница на Ant Design: серверный компонент <code>app/page.tsx</code> (<code>force-dynamic</code>) загружает начальные данные за период по умолчанию и передаёт их в клиентский <code>DashboardClient</code>. Все действия пользователя (смена периода, вкладки, добавление операций, детализация, сброс) выполняются в клиентских компонентах через <code>/api/*</code> без полной перезагрузки страницы. В корневом <code>app/layout.tsx</code> — <code>AntdRegistry</code> из <code>@ant-design/nextjs-registry</code>, <code>ConfigProvider</code> с локалью <code>ruRU</code> из <code>antd/locale/ru_RU</code> и <code>dayjs.locale(&#39;ru&#39;)</code>.</p>
+<h3>8.1. Общая компоновка</h3>
+<table>
+<thead>
+<tr>
+<th>Область</th>
+<th>Компоненты Ant Design</th>
+<th>Содержимое и поведение</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Корневой каркас</td>
+<td><code>Layout</code>, <code>Layout.Header</code>, <code>Layout.Content</code></td>
+<td>Шапка с названием «Управленческая аналитика EXPIM», переключатель периода, кнопки действий; контент по центру, максимальная ширина 1440 px.</td>
+</tr>
+<tr>
+<td>Шапка</td>
+<td><code>Header</code>, <code>Typography.Title</code>, <code>DatePicker.RangePicker</code>, <code>Button</code>, <code>Popconfirm</code>, <code>Space</code></td>
+<td><code>RangePicker</code> с форматом <code>DD.MM.YYYY</code>, пресетами «Весь период» (01.12–07.12.2025) и «Декабрь 2025»; при смене периода запрашиваются KPI, товары, площадки, операции и остатки на дату <code>to</code>. Кнопки «Добавить поступление», «Добавить продажу», «Сбросить данные» (в <code>Popconfirm</code>).</td>
+</tr>
+<tr>
+<td>Панель KPI</td>
+<td><code>Card</code>, <code>Statistic</code>, <code>Row</code>, <code>Col</code>, <code>Tooltip</code></td>
+<td>Шесть карточек: Выручка, Расходы, Себестоимость, Прибыль, Маржинальность, Стоимость остатков. Прибыль подсвечивается цветом (зелёный/красный), маржинальность при <code>null</code> — «—». Под расходами/остатками — вспомогательная подпись (период / дата остатков).</td>
+</tr>
+<tr>
+<td>Вкладки</td>
+<td><code>Tabs</code></td>
+<td>Пять вкладок: «Обзор», «Товары», «Маркетплейсы», «Операции», «Остатки». Активная вкладка и выбранный период сохраняются в состоянии клиента.</td>
+</tr>
+<tr>
+<td>Уведомления</td>
+<td><code>message</code>, <code>Alert</code></td>
+<td>Успешные операции — <code>message.success</code>; ошибки API (400/422/500) — <code>message.error</code> и/или <code>Alert type=&quot;error&quot;</code> с текстом сообщения сервера; ошибка загрузки данных — <code>Alert</code> с кнопкой «Повторить».</td>
+</tr>
+<tr>
+<td>Состояния загрузки</td>
+<td><code>Spin</code>, <code>Skeleton</code>, <code>Empty</code></td>
+<td>Индикатор при первичной загрузке и смене периода/добавлении; пустые таблицы — <code>Empty</code> с текстом «Нет данных за выбранный период».</td>
+</tr>
+</tbody></table>
+<h3>8.2. Вкладки и состав экранов</h3>
+<h4>«Обзор»</h4>
+<ul>
+<li>Панель KPI (общая для всех вкладок) и две диаграммы:<ul>
+<li>столбчатая диаграмма по товарам: выручка и прибыль (inline SVG или <code>@ant-design/charts</code>/<code>@ant-design/plots</code>);</li>
+<li>круговая или столбчатая диаграмма по маркетплейсам: доля выручки и прибыль.</li>
+</ul>
+</li>
+<li>Если продаж за период нет, показывается <code>Empty</code> и нулевые KPI, маржинальность «—».</li>
+</ul>
+<h4>«Товары»</h4>
+<ul>
+<li><code>Table</code> с колонками: Товар (название + <code>internal_sku</code>), Продано (шт), Выручка, Себестоимость, Расходы, Прибыль, Маржинальность, Остаток (шт), Стоимость остатка.</li>
+<li>Значения — рубли с форматом <code>6 900,00 ₽</code>, маржинальность <code>18,89%</code> или «—»; сортировка по умолчанию — по прибыли по убыванию; в подвале (<code>Table.Summary</code>) — итоговая строка.</li>
+<li>Клик по строке товара открывает <code>Drawer</code> с продажами этого товара за период (дата, площадка, количество, цена, выручка, себестоимость, расходы, прибыль) и кнопкой перехода к деталям конкретной продажи.</li>
+<li>Данные: <code>GET /api/products?from=&amp;to=</code>.</li>
+</ul>
+<h4>«Маркетплейсы»</h4>
+<ul>
+<li><code>Table</code> с колонками: Площадка (<code>Tag</code>: Ozon — синий, WB — фиолетовый), Выручка, Себестоимость, Расходы, Прибыль, Маржинальность; в подвале — итог.</li>
+<li>Строки: Ozon, Wildberries (только площадки, по которым есть продажи за период; при отсутствии — пустая таблица).</li>
+<li>Данные: <code>GET /api/marketplaces?from=&amp;to=</code>.</li>
+</ul>
+<h4>«Операции»</h4>
+<ul>
+<li>Две секции (внутренние <code>Tabs</code> или два блока): «Продажи» и «Поступления».</li>
+<li><strong>Продажи:</strong> <code>Table</code> с колонками Дата, Площадка (<code>Tag</code>), Номер, Товар, Кол-во, Цена, Выручка, Себестоимость, Расходы, Прибыль, Маржинальность, действия «Детали». <code>Table</code> с <code>expandable</code>: раскрытие строки показывает вложенную таблицу FIFO-списаний (партия, дата партии, количество, себестоимость ед., себестоимость) и разбивку расходов (комиссия, логистика, реклама). Кнопка «Детали» открывает <code>Drawer</code> детализации (<code>GET /api/sales/:id/details</code>).</li>
+<li><strong>Поступления:</strong> <code>Table</code> с колонками Дата, Номер, Поставщик, Товар, Кол-во, Цена закупки, Сумма, Партия (id и дата). Сортировка по дате и id по убыванию.</li>
+<li>Кнопки «Добавить продажу» и «Добавить поступление» в шапке вкладки (дублируют кнопки в <code>Header</code>).</li>
+<li>Данные: <code>GET /api/receipts</code>, <code>GET /api/sales</code>.</li>
+</ul>
+<h4>«Остатки»</h4>
+<ul>
+<li><code>DatePicker</code> (формат <code>DD.MM.YYYY</code>, значение по умолчанию — дата <code>to</code> выбранного периода / последняя дата операций) и кнопка «На дату».</li>
+<li><code>Table</code> с колонками: Товар, Партия (id), Дата партии, Получено, Израсходовано, Остаток, Себестоимость ед., Стоимость остатка. Партии с нулевым остатком помечаются <code>Tag</code> «израсходована». В подвале — итог по количеству и стоимости.</li>
+<li>Данные: <code>GET /api/stock?date=</code>.</li>
+</ul>
+<h3>8.3. Формы добавления и детализация</h3>
+<ul>
+<li><strong>Форма поступления (<code>ReceiptFormModal</code>):</strong> <code>Modal</code> + <code>Form</code> с полями: дата поступления (<code>DatePicker</code>, обязательное), товар (<code>Select</code> из <code>GET /api/products</code>, обязательное), количество (<code>InputNumber</code>, целое ≥ 1), цена закупки за единицу в рублях (<code>InputNumber</code>, ≥ 0, шаг 0.01, два знака), номер поступления и поставщик (<code>Input</code>, необязательные). При отправке рубли переводятся в копейки (<code>Math.round(value * 100)</code>), дата — в <code>YYYY-MM-DD</code>; <code>POST /api/receipts</code>. Успех — <code>message.success(&quot;Поступление добавлено, показатели пересчитаны&quot;)</code>, закрытие модального окна и обновление данных за текущий период. Ошибка — <code>Alert</code> внутри формы или <code>message.error</code>.</li>
+<li><strong>Форма продажи (<code>SaleFormModal</code>):</strong> <code>Modal</code> + <code>Form</code> с полями: дата продажи (<code>DatePicker</code>, обязательное), площадка (<code>Select</code>: Ozon/WB, обязательное), товар (<code>Select</code>, обязательное), количество (<code>InputNumber</code>, целое ≥ 1), цена продажи за единицу в рублях (<code>InputNumber</code>, ≥ 0, шаг 0.01), номер продажи (<code>Input</code>, необязательное), расходы: комиссия, логистика, реклама (<code>InputNumber</code> в рублях, ≥ 0, по умолчанию 0). <code>POST /api/sales</code>. При 422 <code>INSUFFICIENT_STOCK</code> показывается <code>Alert type=&quot;error&quot;</code> с текстом «Недостаточно остатка товара … на дату …: требуется N шт, доступно M шт»; форма остаётся открытой, данные не меняются. При успехе — <code>message.success</code>, закрытие формы и обновление всех показателей.</li>
+<li><strong>Детализация продажи (<code>SaleDetailsDrawer</code>):</strong> <code>Drawer</code> (ширина 640 px) с <code>Descriptions</code> (дата, площадка, номер, товар, количество, цена, выручка), <code>Table</code> FIFO-списаний по партиям, <code>Descriptions</code> расходов (комиссия, логистика, реклама, итого) и итоговыми <code>Statistic</code> (себестоимость, прибыль, маржинальность). Данные: <code>GET /api/sales/:id/details</code>; при 404 — <code>Alert</code> «Продажа не найдена».</li>
+<li><strong>Сброс данных:</strong> кнопка «Сбросить данные» → <code>Popconfirm</code> «Сбросить данные к тестовым из ТЗ?» → <code>POST /api/reset</code> → <code>message.success</code> и обновление всех вкладок; период сбрасывается на 01.12–07.12.2025.</li>
+</ul>
+<h3>8.4. Что видит руководитель (сценарий работы)</h3>
+<ol>
+<li>Открывает ссылку (на Render первый запрос после сна — до ~1 минуты) и видит за 01.12–07.12.2025: выручку 6 900,00 ₽, расходы 1 290,00 ₽, себестоимость 4 000,00 ₽, прибыль 1 610,00 ₽, маржинальность 23,33%, стоимость остатков 2 800,00 ₽.</li>
+<li>На вкладке «Обзор» сравнивает товары и площадки; на «Товарах» видит, что Товар Б маржинальнее (31,67% против 18,89%), а Товар А даёт большую абсолютную прибыль (850,00 ₽).</li>
+<li>На вкладке «Маркетплейсы» видит, что Ozon приносит 5 400,00 ₽ выручки и 1 410,00 ₽ прибыли (26,11%), WB — 1 500,00 ₽ и 200,00 ₽ (13,33%).</li>
+<li>На вкладке «Операции» раскрывает продажу Ozon от 05.12 и видит списание: 1 шт из партии от 01.12 по 800,00 ₽ и 1 шт из партии от 03.12 по 1 000,00 ₽; расходы 550,00 ₽ (330 + 120 + 100).</li>
+<li>На вкладке «Остатки» на 07.12 видит 1 шт Товара А (1 000,00 ₽) и 3 шт Товара Б (1 800,00 ₽).</li>
+<li>Добавляет поступление или продажу — показатели и остатки пересчитываются сразу; при попытке продать больше остатка получает понятное сообщение об ошибке без изменения данных. Кнопкой «Сбросить данные» возвращает демо-состояние.</li>
+</ol>
+<h2>9. API</h2>
+<h3>9.1. Общие соглашения</h3>
+<ul>
+<li>Базовый путь — <code>/api</code>; формат — JSON (<code>Content-Type: application/json; charset=utf-8</code>), кодировка UTF-8.</li>
+<li>Все Route Handlers — <code>export const dynamic = &#39;force-dynamic&#39;</code>; ответы не кэшируются (<code>Cache-Control: no-store</code>). Аутентификации нет (демо).</li>
+<li>Деньги — целые копейки в полях <code>*_kop</code>; количество — целые числа; даты — строки <code>YYYY-MM-DD</code>; <code>margin_pct</code> — число с точностью до 2 знаков или <code>null</code>.</li>
+<li>Даты периода <code>from</code>/<code>to</code>: необязательны, но передаются только парой; если оба отсутствуют — используется период по умолчанию (раздел 5.4). Некорректный формат, несуществующая дата, <code>from &gt; to</code>, лишние или неверные типы — 400.</li>
+<li>Единый формат ошибок:</li>
+</ul>
+<pre><code class="language-json">{
+  &quot;error&quot;: {
+    &quot;code&quot;: &quot;VALIDATION_ERROR&quot;,
+    &quot;message&quot;: &quot;Некорректные параметры запроса&quot;,
+    &quot;details&quot;: [
+      { &quot;path&quot;: &quot;from&quot;, &quot;message&quot;: &quot;Ожидается дата в формате YYYY-MM-DD&quot; }
+    ]
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th align="right">HTTP-статус</th>
+<th>Код <code>error.code</code></th>
+<th>Когда возвращается</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">400</td>
+<td><code>VALIDATION_ERROR</code></td>
+<td>Ошибка Zod: параметры запроса, JSON-тело, типы, форматы дат, <code>from &gt; to</code>, лишние поля, неверный <code>id</code> в пути.</td>
+</tr>
+<tr>
+<td align="right">404</td>
+<td><code>NOT_FOUND</code></td>
+<td>Ресурс не найден: <code>GET /api/sales/:id/details</code> для несуществующей продажи, неизвестный маршрут API.</td>
+</tr>
+<tr>
+<td align="right">422</td>
+<td><code>PRODUCT_NOT_FOUND</code></td>
+<td>В <code>POST /api/receipts</code> или <code>POST /api/sales</code> передан <code>product_id</code>, которого нет в <code>products</code>.</td>
+</tr>
+<tr>
+<td align="right">422</td>
+<td><code>INSUFFICIENT_STOCK</code></td>
+<td>В <code>POST /api/sales</code> продажа не покрывается остатком на её дату (вся транзакция откатывается).</td>
+</tr>
+<tr>
+<td align="right">500</td>
+<td><code>INTERNAL_ERROR</code></td>
+<td>Непредвиденная ошибка сервера; сообщение без stack trace.</td>
+</tr>
+</tbody></table>
+<h3>9.2. <code>GET /api/dashboard?from=&amp;to=</code></h3>
+<p>Назначение: KPI за период, разбивка расходов и стоимость остатков на конец периода (<code>to</code>).</p>
+<p>Параметры: <code>from</code>, <code>to</code> (необязательные, <code>YYYY-MM-DD</code>, <code>from &lt;= to</code>).</p>
+<p>Пример ответа 200 для 01.12–07.12.2025:</p>
+<pre><code class="language-json">{
+  &quot;period&quot;: { &quot;from&quot;: &quot;2025-12-01&quot;, &quot;to&quot;: &quot;2025-12-07&quot; },
+  &quot;revenue_kop&quot;: 690000,
+  &quot;cost_kop&quot;: 400000,
+  &quot;expenses_kop&quot;: 129000,
+  &quot;expenses_breakdown&quot;: {
+    &quot;commission_kop&quot;: 77400,
+    &quot;logistics_kop&quot;: 28600,
+    &quot;advertising_kop&quot;: 23000
+  },
+  &quot;profit_kop&quot;: 161000,
+  &quot;margin_pct&quot;: 23.33,
+  &quot;stock&quot;: {
+    &quot;as_of&quot;: &quot;2025-12-07&quot;,
+    &quot;quantity&quot;: 4,
+    &quot;value_kop&quot;: 280000
+  }
+}
+</code></pre>
+<p>Ошибки: 400 <code>VALIDATION_ERROR</code> (неверные/неполные даты, <code>from &gt; to</code>); 500. Если продаж за период нет: суммы 0, <code>margin_pct: null</code>.</p>
+<h3>9.3. <code>GET /api/products?from=&amp;to=</code></h3>
+<p>Назначение: сводка по товарам за период + остаток и стоимость остатка каждого товара на дату <code>to</code>.</p>
+<p>Параметры: <code>from</code>, <code>to</code> (необязательные, как в 9.2).</p>
+<p>Пример ответа 200:</p>
+<pre><code class="language-json">{
+  &quot;period&quot;: { &quot;from&quot;: &quot;2025-12-01&quot;, &quot;to&quot;: &quot;2025-12-07&quot; },
+  &quot;items&quot;: [
+    {
+      &quot;product_id&quot;: 1,
+      &quot;internal_sku&quot;: &quot;A&quot;,
+      &quot;name&quot;: &quot;Товар А&quot;,
+      &quot;quantity_sold&quot;: 3,
+      &quot;revenue_kop&quot;: 450000,
+      &quot;cost_kop&quot;: 280000,
+      &quot;expenses_kop&quot;: 85000,
+      &quot;profit_kop&quot;: 85000,
+      &quot;margin_pct&quot;: 18.89,
+      &quot;stock_quantity&quot;: 1,
+      &quot;stock_value_kop&quot;: 100000
+    },
+    {
+      &quot;product_id&quot;: 2,
+      &quot;internal_sku&quot;: &quot;B&quot;,
+      &quot;name&quot;: &quot;Товар Б&quot;,
+      &quot;quantity_sold&quot;: 2,
+      &quot;revenue_kop&quot;: 240000,
+      &quot;cost_kop&quot;: 120000,
+      &quot;expenses_kop&quot;: 44000,
+      &quot;profit_kop&quot;: 76000,
+      &quot;margin_pct&quot;: 31.67,
+      &quot;stock_quantity&quot;: 3,
+      &quot;stock_value_kop&quot;: 180000
+    }
+  ]
+}
+</code></pre>
+<p>Порядок <code>items</code> — по <code>product_id ASC</code>. В <code>items</code> включаются все товары (при отсутствии продаж — нулевые показатели и <code>margin_pct: null</code>; остаток считается на <code>to</code>). Ошибки: 400, 500.</p>
+<h3>9.4. <code>GET /api/marketplaces?from=&amp;to=</code></h3>
+<p>Назначение: сводка по маркетплейсам за период.</p>
+<p>Параметры: <code>from</code>, <code>to</code> (необязательные, как в 9.2).</p>
+<p>Пример ответа 200:</p>
+<pre><code class="language-json">{
+  &quot;period&quot;: { &quot;from&quot;: &quot;2025-12-01&quot;, &quot;to&quot;: &quot;2025-12-07&quot; },
+  &quot;items&quot;: [
+    {
+      &quot;marketplace&quot;: &quot;ozon&quot;,
+      &quot;revenue_kop&quot;: 540000,
+      &quot;cost_kop&quot;: 300000,
+      &quot;expenses_kop&quot;: 99000,
+      &quot;profit_kop&quot;: 141000,
+      &quot;margin_pct&quot;: 26.11
+    },
+    {
+      &quot;marketplace&quot;: &quot;wb&quot;,
+      &quot;revenue_kop&quot;: 150000,
+      &quot;cost_kop&quot;: 100000,
+      &quot;expenses_kop&quot;: 30000,
+      &quot;profit_kop&quot;: 20000,
+      &quot;margin_pct&quot;: 13.33
+    }
+  ]
+}
+</code></pre>
+<p>В <code>items</code> входят площадки, по которым есть продажи за период; порядок — <code>marketplace ASC</code>. Ошибки: 400, 500.</p>
+<h3>9.5. <code>GET /api/receipts</code></h3>
+<p>Назначение: список поступлений (шапка + партия) для вкладки «Операции».</p>
+<p>Параметры: необязательные <code>from</code>, <code>to</code> (передаются парой; фильтр по <code>receipts.occurred_at</code>).</p>
+<p>Пример ответа 200:</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;receipt_number&quot;: &quot;П-001&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 1&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-01&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;lot_id&quot;: 1,
+      &quot;lot_date&quot;: &quot;2025-12-01&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_cost_kop&quot;: 80000,
+      &quot;total_cost_kop&quot;: 80000
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;receipt_number&quot;: &quot;П-002&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 1&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-03&quot;,
+      &quot;product_id&quot;: 1,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;lot_id&quot;: 2,
+      &quot;lot_date&quot;: &quot;2025-12-03&quot;,
+      &quot;quantity&quot;: 3,
+      &quot;unit_cost_kop&quot;: 100000,
+      &quot;total_cost_kop&quot;: 300000
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;receipt_number&quot;: &quot;П-003&quot;,
+      &quot;supplier&quot;: &quot;Поставщик 2&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-04&quot;,
+      &quot;product_id&quot;: 2,
+      &quot;product_name&quot;: &quot;Товар Б&quot;,
+      &quot;lot_id&quot;: 3,
+      &quot;lot_date&quot;: &quot;2025-12-04&quot;,
+      &quot;quantity&quot;: 5,
+      &quot;unit_cost_kop&quot;: 60000,
+      &quot;total_cost_kop&quot;: 300000
+    }
+  ]
+}
+</code></pre>
+<p>Порядок — <code>occurred_at DESC, id DESC</code>. Ошибки: 400 (неверные даты/неполная пара), 500.</p>
+<h3>9.6. <code>GET /api/sales</code></h3>
+<p>Назначение: список продаж с показателями строки, для вкладки «Операции».</p>
+<p>Параметры: необязательные <code>from</code>, <code>to</code> (парой; фильтр по <code>sales.occurred_at</code>).</p>
+<p>Пример ответа 200:</p>
+<pre><code class="language-json">{
+  &quot;items&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;marketplace&quot;: &quot;ozon&quot;,
+      &quot;sale_number&quot;: &quot;OZ-001&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-05&quot;,
+      &quot;sale_line_id&quot;: 1,
+      &quot;product_id&quot;: 1,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price_kop&quot;: 150000,
+      &quot;revenue_kop&quot;: 300000,
+      &quot;cost_kop&quot;: 180000,
+      &quot;expenses_kop&quot;: 55000,
+      &quot;profit_kop&quot;: 65000,
+      &quot;margin_pct&quot;: 21.67
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;marketplace&quot;: &quot;wb&quot;,
+      &quot;sale_number&quot;: &quot;WB-001&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-06&quot;,
+      &quot;sale_line_id&quot;: 2,
+      &quot;product_id&quot;: 1,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_price_kop&quot;: 150000,
+      &quot;revenue_kop&quot;: 150000,
+      &quot;cost_kop&quot;: 100000,
+      &quot;expenses_kop&quot;: 30000,
+      &quot;profit_kop&quot;: 20000,
+      &quot;margin_pct&quot;: 13.33
+    },
+    {
+      &quot;id&quot;: 3,
+      &quot;marketplace&quot;: &quot;ozon&quot;,
+      &quot;sale_number&quot;: &quot;OZ-002&quot;,
+      &quot;occurred_at&quot;: &quot;2025-12-07&quot;,
+      &quot;sale_line_id&quot;: 3,
+      &quot;product_id&quot;: 2,
+      &quot;product_name&quot;: &quot;Товар Б&quot;,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price_kop&quot;: 120000,
+      &quot;revenue_kop&quot;: 240000,
+      &quot;cost_kop&quot;: 120000,
+      &quot;expenses_kop&quot;: 44000,
+      &quot;profit_kop&quot;: 76000,
+      &quot;margin_pct&quot;: 31.67
+    }
+  ]
+}
+</code></pre>
+<p>Порядок — <code>occurred_at DESC, id DESC</code>. Ошибки: 400, 500.</p>
+<h3>9.7. <code>GET /api/stock?date=</code></h3>
+<p>Назначение: остатки по партиям на дату <code>date</code> (по умолчанию — последняя дата операций в БД; для seed — <code>2025-12-07</code>).</p>
+<p>Параметры: <code>date</code> (необязательный, <code>YYYY-MM-DD</code>).</p>
+<p>Пример ответа 200 для <code>date=2025-12-07</code>:</p>
+<pre><code class="language-json">{
+  &quot;date&quot;: &quot;2025-12-07&quot;,
+  &quot;items&quot;: [
+    {
+      &quot;product_id&quot;: 1,
+      &quot;internal_sku&quot;: &quot;A&quot;,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;lot_id&quot;: 1,
+      &quot;lot_date&quot;: &quot;2025-12-01&quot;,
+      &quot;quantity_received&quot;: 1,
+      &quot;quantity_used&quot;: 1,
+      &quot;quantity_remaining&quot;: 0,
+      &quot;unit_cost_kop&quot;: 80000,
+      &quot;value_kop&quot;: 0
+    },
+    {
+      &quot;product_id&quot;: 1,
+      &quot;internal_sku&quot;: &quot;A&quot;,
+      &quot;product_name&quot;: &quot;Товар А&quot;,
+      &quot;lot_id&quot;: 2,
+      &quot;lot_date&quot;: &quot;2025-12-03&quot;,
+      &quot;quantity_received&quot;: 3,
+      &quot;quantity_used&quot;: 2,
+      &quot;quantity_remaining&quot;: 1,
+      &quot;unit_cost_kop&quot;: 100000,
+      &quot;value_kop&quot;: 100000
+    },
+    {
+      &quot;product_id&quot;: 2,
+      &quot;internal_sku&quot;: &quot;B&quot;,
+      &quot;product_name&quot;: &quot;Товар Б&quot;,
+      &quot;lot_id&quot;: 3,
+      &quot;lot_date&quot;: &quot;2025-12-04&quot;,
+      &quot;quantity_received&quot;: 5,
+      &quot;quantity_used&quot;: 2,
+      &quot;quantity_remaining&quot;: 3,
+      &quot;unit_cost_kop&quot;: 60000,
+      &quot;value_kop&quot;: 180000
+    }
+  ],
+  &quot;totals&quot;: {
+    &quot;quantity_remaining&quot;: 4,
+    &quot;value_kop&quot;: 280000
+  }
+}
+</code></pre>
+<p>Порядок <code>items</code> — <code>product_id ASC, lot_date ASC, lot_id ASC</code>; включаются все партии с <code>lot_date &lt;= date</code>, в том числе с нулевым остатком. Если <code>date</code> раньше всех партий — <code>items: []</code>, <code>totals</code> нулевые. Ошибки: 400 (неверная дата), 500.</p>
+<h3>9.8. <code>GET /api/sales/:id/details</code></h3>
+<p>Назначение: детализация продажи — строка, FIFO-списания по партиям, расходы, итоги.</p>
+<p>Параметры пути: <code>id</code> — целое положительное число.</p>
+<p>Пример ответа 200 для <code>id=1</code>:</p>
+<pre><code class="language-json">{
+  &quot;sale&quot;: {
+    &quot;id&quot;: 1,
+    &quot;marketplace&quot;: &quot;ozon&quot;,
+    &quot;sale_number&quot;: &quot;OZ-001&quot;,
+    &quot;occurred_at&quot;: &quot;2025-12-05&quot;
+  },
+  &quot;line&quot;: {
+    &quot;id&quot;: 1,
+    &quot;product_id&quot;: 1,
+    &quot;product_name&quot;: &quot;Товар А&quot;,
+    &quot;quantity&quot;: 2,
+    &quot;unit_price_kop&quot;: 150000,
+    &quot;revenue_kop&quot;: 300000
+  },
+  &quot;allocations&quot;: [
+    {
+      &quot;id&quot;: 1,
+      &quot;stock_lot_id&quot;: 1,
+      &quot;lot_date&quot;: &quot;2025-12-01&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_cost_kop&quot;: 80000,
+      &quot;cost_kop&quot;: 80000
+    },
+    {
+      &quot;id&quot;: 2,
+      &quot;stock_lot_id&quot;: 2,
+      &quot;lot_date&quot;: &quot;2025-12-03&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_cost_kop&quot;: 100000,
+      &quot;cost_kop&quot;: 100000
+    }
+  ],
+  &quot;expenses&quot;: {
+    &quot;commission_kop&quot;: 33000,
+    &quot;logistics_kop&quot;: 12000,
+    &quot;advertising_kop&quot;: 10000,
+    &quot;total_kop&quot;: 55000
+  },
+  &quot;totals&quot;: {
+    &quot;cost_kop&quot;: 180000,
+    &quot;profit_kop&quot;: 65000,
+    &quot;margin_pct&quot;: 21.67
+  }
+}
+</code></pre>
+<p>Ошибки: 400 (нецелый/неположительный <code>id</code>), 404 <code>NOT_FOUND</code> (продажа не найдена), 500.</p>
+<h3>9.9. <code>POST /api/receipts</code></h3>
+<p>Назначение: добавить поступление (шапку и партию) и пересчитать FIFO и показатели в одной транзакции.</p>
+<p>DTO (Zod, strict):</p>
+<pre><code class="language-json">{
+  &quot;receipt_number&quot;: &quot;П-004&quot;,
+  &quot;supplier&quot;: &quot;Поставщик 2&quot;,
+  &quot;occurred_at&quot;: &quot;2025-12-08&quot;,
+  &quot;product_id&quot;: 1,
+  &quot;quantity&quot;: 2,
+  &quot;unit_cost_kop&quot;: 110000
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательность</th>
+<th>Правила</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>receipt_number</code></td>
+<td>string</td>
+<td>нет</td>
+<td>До 200 символов.</td>
+</tr>
+<tr>
+<td><code>supplier</code></td>
+<td>string</td>
+<td>нет</td>
+<td>До 200 символов.</td>
+</tr>
+<tr>
+<td><code>occurred_at</code></td>
+<td>string</td>
+<td>да</td>
+<td><code>YYYY-MM-DD</code>, существующая дата.</td>
+</tr>
+<tr>
+<td><code>product_id</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt; 0; товар должен существовать (иначе 422 <code>PRODUCT_NOT_FOUND</code>).</td>
+</tr>
+<tr>
+<td><code>quantity</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt;= 1.</td>
+</tr>
+<tr>
+<td><code>unit_cost_kop</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt;= 0.</td>
+</tr>
+</tbody></table>
+<p>Пример ответа 201:</p>
+<pre><code class="language-json">{
+  &quot;receipt&quot;: {
+    &quot;id&quot;: 4,
+    &quot;receipt_number&quot;: &quot;П-004&quot;,
+    &quot;supplier&quot;: &quot;Поставщик 2&quot;,
+    &quot;occurred_at&quot;: &quot;2025-12-08&quot;
+  },
+  &quot;lot&quot;: {
+    &quot;id&quot;: 4,
+    &quot;receipt_id&quot;: 4,
+    &quot;product_id&quot;: 1,
+    &quot;lot_date&quot;: &quot;2025-12-08&quot;,
+    &quot;quantity_received&quot;: 2,
+    &quot;unit_cost_kop&quot;: 110000
+  },
+  &quot;recalculated&quot;: true
+}
+</code></pre>
+<p>Ошибки: 400 <code>VALIDATION_ERROR</code> (невалидное тело/поля/лишние поля), 422 <code>PRODUCT_NOT_FOUND</code>, 500. Дата может быть задним числом — полный пересчёт FIFO выполняется в той же транзакции.</p>
+<h3>9.10. <code>POST /api/sales</code></h3>
+<p>Назначение: добавить продажу со строкой и расходами, проверить достаточность остатка на дату продажи и полностью пересчитать FIFO в одной транзакции.</p>
+<p>DTO (Zod, strict):</p>
+<pre><code class="language-json">{
+  &quot;marketplace&quot;: &quot;wb&quot;,
+  &quot;sale_number&quot;: &quot;WB-002&quot;,
+  &quot;occurred_at&quot;: &quot;2025-12-08&quot;,
+  &quot;product_id&quot;: 2,
+  &quot;quantity&quot;: 1,
+  &quot;unit_price_kop&quot;: 120000,
+  &quot;expenses&quot;: {
+    &quot;commission_kop&quot;: 12000,
+    &quot;logistics_kop&quot;: 5000,
+    &quot;advertising_kop&quot;: 3000
+  }
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Поле</th>
+<th>Тип</th>
+<th>Обязательность</th>
+<th>Правила</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>marketplace</code></td>
+<td><code>&#39;ozon&#39; | &#39;wb&#39;</code></td>
+<td>да</td>
+<td>Только эти два значения.</td>
+</tr>
+<tr>
+<td><code>sale_number</code></td>
+<td>string</td>
+<td>нет</td>
+<td>До 200 символов.</td>
+</tr>
+<tr>
+<td><code>occurred_at</code></td>
+<td>string</td>
+<td>да</td>
+<td><code>YYYY-MM-DD</code>, существующая дата.</td>
+</tr>
+<tr>
+<td><code>product_id</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt; 0; товар должен существовать (иначе 422 <code>PRODUCT_NOT_FOUND</code>).</td>
+</tr>
+<tr>
+<td><code>quantity</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt;= 1.</td>
+</tr>
+<tr>
+<td><code>unit_price_kop</code></td>
+<td>integer</td>
+<td>да</td>
+<td>&gt;= 0.</td>
+</tr>
+<tr>
+<td><code>expenses</code></td>
+<td>object</td>
+<td>нет</td>
+<td>Если отсутствует — все три поля 0; лишние поля запрещены.</td>
+</tr>
+<tr>
+<td><code>expenses.commission_kop</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>&gt;= 0, по умолчанию 0.</td>
+</tr>
+<tr>
+<td><code>expenses.logistics_kop</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>&gt;= 0, по умолчанию 0.</td>
+</tr>
+<tr>
+<td><code>expenses.advertising_kop</code></td>
+<td>integer</td>
+<td>нет</td>
+<td>&gt;= 0, по умолчанию 0.</td>
+</tr>
+</tbody></table>
+<p>Пример ответа 201 (на состоянии seed, продажа Товара Б 08.12.2025):</p>
+<pre><code class="language-json">{
+  &quot;sale&quot;: {
+    &quot;id&quot;: 4,
+    &quot;marketplace&quot;: &quot;wb&quot;,
+    &quot;sale_number&quot;: &quot;WB-002&quot;,
+    &quot;occurred_at&quot;: &quot;2025-12-08&quot;
+  },
+  &quot;line&quot;: {
+    &quot;id&quot;: 4,
+    &quot;product_id&quot;: 2,
+    &quot;quantity&quot;: 1,
+    &quot;unit_price_kop&quot;: 120000
+  },
+  &quot;expenses&quot;: {
+    &quot;commission_kop&quot;: 12000,
+    &quot;logistics_kop&quot;: 5000,
+    &quot;advertising_kop&quot;: 3000,
+    &quot;total_kop&quot;: 20000
+  },
+  &quot;allocations&quot;: [
+    {
+      &quot;id&quot;: 5,
+      &quot;stock_lot_id&quot;: 3,
+      &quot;lot_date&quot;: &quot;2025-12-04&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_cost_kop&quot;: 60000,
+      &quot;cost_kop&quot;: 60000
+    }
+  ],
+  &quot;totals&quot;: {
+    &quot;revenue_kop&quot;: 120000,
+    &quot;cost_kop&quot;: 60000,
+    &quot;expenses_kop&quot;: 20000,
+    &quot;profit_kop&quot;: 40000,
+    &quot;margin_pct&quot;: 33.33
+  },
+  &quot;recalculated&quot;: true
+}
+</code></pre>
+<p>Пример ответа 422 при недостатке остатка (запрос <code>product_id: 2</code>, <code>quantity: 4</code>, дата <code>2025-12-08</code>):</p>
+<pre><code class="language-json">{
+  &quot;error&quot;: {
+    &quot;code&quot;: &quot;INSUFFICIENT_STOCK&quot;,
+    &quot;message&quot;: &quot;Недостаточно остатка товара «Товар Б» на 2025-12-08: требуется 4 шт, доступно 3 шт&quot;,
+    &quot;details&quot;: {
+      &quot;product_id&quot;: 2,
+      &quot;date&quot;: &quot;2025-12-08&quot;,
+      &quot;required&quot;: 4,
+      &quot;available&quot;: 3
+    }
+  }
+}
+</code></pre>
+<p>Ошибки: 400 <code>VALIDATION_ERROR</code>, 422 <code>PRODUCT_NOT_FOUND</code>, 422 <code>INSUFFICIENT_STOCK</code> (транзакция откатывается полностью, частичной записи нет), 500. Дата может быть задним числом — остаток проверяется на дату продажи с учётом всех операций, а FIFO пересчитывается по всей истории.</p>
+<h3>9.11. <code>POST /api/reset</code></h3>
+<p>Назначение: сбросить БД к тестовым данным из <code>data/seed.json</code> и пересчитать FIFO (демо/тесты).</p>
+<p>Параметры/DTO: тело не требуется.</p>
+<p>Пример ответа 200:</p>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;ok&quot;,
+  &quot;seeded&quot;: {
+    &quot;products&quot;: 2,
+    &quot;receipts&quot;: 3,
+    &quot;stock_lots&quot;: 3,
+    &quot;sales&quot;: 3,
+    &quot;sale_lines&quot;: 3,
+    &quot;expenses&quot;: 3,
+    &quot;fifo_allocations&quot;: 4
+  },
+  &quot;period&quot;: { &quot;from&quot;: &quot;2025-12-01&quot;, &quot;to&quot;: &quot;2025-12-07&quot; }
+}
+</code></pre>
+<p>Ошибки: 500 <code>INTERNAL_ERROR</code> (ошибка загрузки seed; транзакция откатывается). Эндпоинт доступен без авторизации, что допустимо для демо и отражено в разделе 13.</p>
+<h2>10. SQL-запрос для отчётности</h2>
+<p>Один исполняемый запрос SQLite формирует сводку за период <code>[date_from; date_to]</code> в двух разрезах: <code>dimension = &#39;product&#39;</code> (по товарам) и <code>dimension = &#39;marketplace&#39;</code> (по площадкам). Запрос соединяет <code>sales</code>, <code>sale_lines</code>, <code>products</code>, <code>fifo_allocations</code> и <code>expenses</code>, повторяет формулы раздела 5.3 и является эталоном для отчётности: он хранится в <code>lib/report.sql</code>, используется в интеграционных тестах (в том числе внешней проверкой документа) и приводится в README. В коде приложения даты периода подставляются параметрами (<code>?</code>) из валидированных <code>from</code>/<code>to</code>; ниже зафиксирован тестовый период 01.12–07.12.2025.</p>
+<pre><code class="language-sql">-- sqlite-report
+WITH params(date_from, date_to) AS (
+    VALUES (&#39;2025-12-01&#39;, &#39;2025-12-07&#39;)
+),
+sale_costs AS (
+    -- Выручка и себестоимость по строкам продаж за период.
+    -- В прототипе у продажи ровно одна строка (sale_lines.sale_id UNIQUE),
+    -- поэтому расходы продажи присоединяются один раз без двойного счёта.
+    SELECT
+        s.id AS sale_id,
+        s.marketplace,
+        sl.id AS sale_line_id,
+        sl.product_id,
+        sl.quantity * sl.unit_price_kop AS revenue_kop,
+        COALESCE(SUM(fa.cost_kop), 0) AS cost_kop
+    FROM sales s
+    JOIN sale_lines sl ON sl.sale_id = s.id
+    JOIN params p
+      ON s.occurred_at &gt;= p.date_from
+     AND s.occurred_at &lt;= p.date_to
+    LEFT JOIN fifo_allocations fa ON fa.sale_line_id = sl.id
+    GROUP BY s.id, s.marketplace, sl.id, sl.product_id, sl.quantity, sl.unit_price_kop
+),
+enriched AS (
+    SELECT
+        sc.marketplace,
+        sc.product_id,
+        pr.name AS product_name,
+        sc.revenue_kop,
+        sc.cost_kop,
+        COALESCE(e.commission_kop, 0)
+            + COALESCE(e.logistics_kop, 0)
+            + COALESCE(e.advertising_kop, 0) AS expense_kop
+    FROM sale_costs sc
+    JOIN products pr ON pr.id = sc.product_id
+    LEFT JOIN expenses e ON e.sale_id = sc.sale_id
+),
+grouped AS (
+    SELECT
+        &#39;product&#39; AS dimension,
+        product_id,
+        product_name AS name,
+        SUM(revenue_kop) AS revenue_kop,
+        SUM(cost_kop) AS cost_kop,
+        SUM(expense_kop) AS expense_kop,
+        SUM(revenue_kop - cost_kop - expense_kop) AS profit_kop
+    FROM enriched
+    GROUP BY product_id, product_name
+    UNION ALL
+    SELECT
+        &#39;marketplace&#39; AS dimension,
+        NULL AS product_id,
+        marketplace AS name,
+        SUM(revenue_kop) AS revenue_kop,
+        SUM(cost_kop) AS cost_kop,
+        SUM(expense_kop) AS expense_kop,
+        SUM(revenue_kop - cost_kop - expense_kop) AS profit_kop
+    FROM enriched
+    GROUP BY marketplace
+)
+SELECT
+    dimension,
+    product_id,
+    name,
+    revenue_kop,
+    cost_kop,
+    expense_kop,
+    profit_kop,
+    CASE
+        WHEN revenue_kop &gt; 0 THEN ROUND(profit_kop * 100.0 / revenue_kop, 2)
+        ELSE NULL
+    END AS margin_pct
+FROM grouped
+ORDER BY
+    CASE dimension WHEN &#39;product&#39; THEN 0 ELSE 1 END,
+    CASE WHEN dimension = &#39;product&#39; THEN product_id END,
+    name;
+</code></pre>
+<p>Ожидаемый результат на тестовых данных (4 строки):</p>
+<table>
+<thead>
+<tr>
+<th><code>dimension</code></th>
+<th align="right"><code>product_id</code></th>
+<th><code>name</code></th>
+<th align="right"><code>revenue_kop</code></th>
+<th align="right"><code>cost_kop</code></th>
+<th align="right"><code>expense_kop</code></th>
+<th align="right"><code>profit_kop</code></th>
+<th align="right"><code>margin_pct</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>product</td>
+<td align="right">1</td>
+<td>Товар А</td>
+<td align="right">450000</td>
+<td align="right">280000</td>
+<td align="right">85000</td>
+<td align="right">85000</td>
+<td align="right">18.89</td>
+</tr>
+<tr>
+<td>product</td>
+<td align="right">2</td>
+<td>Товар Б</td>
+<td align="right">240000</td>
+<td align="right">120000</td>
+<td align="right">44000</td>
+<td align="right">76000</td>
+<td align="right">31.67</td>
+</tr>
+<tr>
+<td>marketplace</td>
+<td align="right">NULL</td>
+<td>ozon</td>
+<td align="right">540000</td>
+<td align="right">300000</td>
+<td align="right">99000</td>
+<td align="right">141000</td>
+<td align="right">26.11</td>
+</tr>
+<tr>
+<td>marketplace</td>
+<td align="right">NULL</td>
+<td>wb</td>
+<td align="right">150000</td>
+<td align="right">100000</td>
+<td align="right">30000</td>
+<td align="right">20000</td>
+<td align="right">13.33</td>
+</tr>
+</tbody></table>
+<p>Группировка по товарам выполняется по <code>product_id, product_name</code>, поэтому товары с одинаковым названием не объединяются и порядок строк совпадает с <code>GET /api/products</code> (по <code>product_id</code>); для строк маркетплейсов <code>product_id</code> равен <code>NULL</code>.</p>
+<p>Итог по товарам и по площадкам: выручка 690000 коп. (6 900,00 ₽), себестоимость 400000 коп. (4 000,00 ₽), расходы 129000 коп. (1 290,00 ₽), прибыль 161000 коп. (1 610,00 ₽), маржинальность 23,33%. При выручке 0 (например, период без продаж) запрос вернёт пустой набор строк, а при товаре с нулевой выручкой — <code>margin_pct = NULL</code> (в UI «—»).</p>
+<p>Пояснение к использованию:</p>
+<ul>
+<li>Запрос — один SQL-оператор (CTE + <code>UNION ALL</code>), исполняемый в SQLite без дополнительных таблиц и расширений.</li>
+<li>В <code>lib/accounting.ts</code> те же агрегаты используются для <code>/api/dashboard</code>, <code>/api/products</code>, <code>/api/marketplaces</code>; расхождение между API и эталонным запросом считается дефектом и покрывается тестом.</li>
+<li><code>fifo_allocations</code> уже содержит результат полного пересчёта, поэтому запрос не выполняет FIFO на лету и даёт корректные суммы после любых добавлений и сброса.</li>
+<li>Остаток на дату в этот запрос не входит: остатки считаются отдельным запросом <code>GET /api/stock?date=</code> по <code>stock_lots</code> и <code>fifo_allocations</code> (формула раздела 5.1); при необходимости отчёт по остаткам добавляется отдельным представлением.</li>
+</ul>
+<h2>11. Автотесты</h2>
+<p>Минимум по ТЗ — 3 автоматических теста ключевой логики; план прототипа — 6 сценариев на Vitest, покрывающих FIFO, пересчёт, ошибки, метрики, агрегации и API. Тесты запускаются командой <code>npm run test:run</code> (локально <code>npm test</code>), используют <code>:memory:</code>-БД, создаваемую <code>createTestDb()</code> (применяет <code>lib/schema.sql</code> и загружает seed), и не зависят от файла <code>data/app.db</code>.</p>
+<table>
+<thead>
+<tr>
+<th align="right">№</th>
+<th>Файл</th>
+<th>Сценарий</th>
+<th>Вход</th>
+<th>Ожидание</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1</td>
+<td><code>tests/accounting.test.ts</code></td>
+<td>FIFO через несколько партий</td>
+<td>Seed</td>
+<td>Продажа 1: списания <code>[партия 1 × 1 по 80000, партия 2 × 1 по 100000]</code>, себестоимость 180000; продажа 2: <code>[партия 2 × 1 по 100000]</code>, 100000; продажа 3: <code>[партия 3 × 2 по 60000]</code>, 120000; остатки: партия 1 — 0, партия 2 — 1 × 100000 = 100000, партия 3 — 3 × 60000 = 180000; итого остаток 280000.</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td><code>tests/accounting.test.ts</code></td>
+<td>Пересчёт при backdated-поступлении</td>
+<td>Seed + поступление 02.12.2025, Товар А, 1 шт × 900,00 ₽ (90000); вызов <code>POST /api/receipts</code> или доменной функции с пересчётом</td>
+<td>Продажа 1 (05.12, 2 шт): партия 1 (01.12) 1 × 80000 + новая партия (02.12) 1 × 90000 = 170000 (вместо 180000); продажа 2 (06.12): партия 2 (03.12) 1 × 100000 = 100000; остаток Товара А: партия 2 — 2 × 100000 = 200000; всего <code>fifo_allocations</code> — 4 строки; показатели пересчитаны (себестоимость Товара А 270000, прибыль Товара А 95000).</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td><code>tests/accounting.test.ts</code> (и <code>api.test.ts</code>)</td>
+<td>Отклонение продажи при недостатке остатка (422, без частичной записи)</td>
+<td>Seed + <code>POST /api/sales</code>: Товар А, 2 шт, 08.12.2025 (остаток 1 шт); и второй кейс: Товар А, 2 шт, 02.12.2025 (доступна только партия 1 — 1 шт)</td>
+<td>Ответ 422, <code>error.code = &quot;INSUFFICIENT_STOCK&quot;</code>, в <code>details</code> <code>required</code>/<code>available</code>; количество строк в <code>sales</code>, <code>sale_lines</code>, <code>expenses</code>, <code>fifo_allocations</code> не изменилось (3/3/3/4); показатели dashboard совпадают с исходными.</td>
+</tr>
+<tr>
+<td align="right">4</td>
+<td><code>tests/accounting.test.ts</code></td>
+<td>Метрики и фильтр периода</td>
+<td>Seed; вызовы dashboard за 01.12–07.12, 05.12–06.12, 05.12–05.12, 01.12–02.12</td>
+<td>Полный период: 690000/400000/129000/161000/23.33, остаток 4 шт / 280000. 05.12–06.12: выручка 450000, себестоимость 280000, расходы 85000, прибыль 85000, маржа 18.89, остаток на 06.12: 1 × 1000,00 (Товар А) + 5 × 600,00 (Товар Б) = 4000,00 ₽ (400000 коп.). 05.12–05.12: 300000/180000/55000/65000/21.67, остаток на 05.12 — 2 × 100000 + 5 × 60000 = 500000. 01.12–02.12: продаж нет, выручка 0, <code>margin_pct = null</code>, остаток на 02.12 — 1 × 80000 = 80000.</td>
+</tr>
+<tr>
+<td align="right">5</td>
+<td><code>tests/accounting.test.ts</code></td>
+<td>Агрегация по товару и площадке</td>
+<td>Seed; <code>GET /api/products</code>, <code>GET /api/marketplaces</code> и эталонный SQL-запрос</td>
+<td>Товар А: 450000/280000/85000/85000/18.89, остаток 1 шт / 100000; Товар Б: 240000/120000/44000/76000/31.67, остаток 3 шт / 180000; Ozon: 540000/300000/99000/141000/26.11; WB: 150000/100000/30000/20000/13.33; SQL-запрос из раздела 10 возвращает те же значения; суммы по товарам равны суммам по площадкам и итогу.</td>
+</tr>
+<tr>
+<td align="right">6</td>
+<td><code>tests/api.test.ts</code></td>
+<td>API-сценарий добавления продажи и пересчёта</td>
+<td>Seed + <code>POST /api/sales</code>: WB, Товар Б, 1 шт × 1 200,00 ₽ (120000), 08.12.2025, расходы commission 12000, logistics 5000, advertising 3000; затем <code>GET /api/dashboard?from=2025-12-01&amp;to=2025-12-08</code>; затем <code>POST /api/sales</code> с нехваткой остатка; затем <code>POST /api/reset</code></td>
+<td>POST продажи — 201, списание из партии 3: 1 × 60000 = 60000, profit 40000, margin 33.33; dashboard за 01.12–08.12: выручка 810000, себестоимость 460000, расходы 149000, прибыль 201000, маржа 24.81, остаток 3 шт / 220000; повторный POST с продажей 4 шт Товара Б на 09.12 — 422 и данные не меняются; <code>POST /api/reset</code> — 200, счётчики seed восстановлены (2/3/3/3/3/3/4), dashboard за 01.12–07.12 снова 690000/400000/129000/161000/23.33/280000.</td>
+</tr>
+</tbody></table>
+<p>Дополнительно рекомендуется один компонентный тест (<code>tests/components.test.tsx</code>, окружение jsdom, React Testing Library): карточка маржинальности при <code>margin_pct = null</code> показывает «—», а при <code>23.33</code> — «23,33%»; при <code>POST /api/sales</code> с ошибкой в форме продажи отображается <code>Alert</code> с сообщением сервера. Тестовые проверки валидации (400 на неверную дату, <code>from &gt; to</code>, лишнее поле, неверный <code>marketplace</code>; 404 на несуществующую продажу; 422 <code>PRODUCT_NOT_FOUND</code>) включаются в <code>tests/api.test.ts</code>.</p>
+<h2>12. Критерии приёмки и запуск</h2>
+<h3>12.1. Критерии приёмки</h3>
+<table>
+<thead>
+<tr>
+<th align="right">№</th>
+<th>Критерий</th>
+<th>Как проверяется</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="right">1</td>
+<td>Проект соответствует стеку: Node.js 24 LTS, TypeScript, Next.js App Router, <code>better-sqlite3</code>, Ant Design с <code>@ant-design/nextjs-registry</code>, <code>ConfigProvider</code> <code>ruRU</code> и <code>dayjs</code>, Zod, Vitest.</td>
+<td><code>package.json</code>, <code>app/layout.tsx</code>, сборка и тесты.</td>
+</tr>
+<tr>
+<td align="right">2</td>
+<td><code>data/seed.json</code> содержит тестовые данные ТЗ; после первого запуска и после <code>POST /api/reset</code> БД соответствует разделу 6 (2 товара, 3 поступления/партии, 3 продажи, 4 FIFO-списания, расходы 1 290,00 ₽).</td>
+<td>Тесты, <code>GET /api/dashboard</code>, проверка счётчиков reset.</td>
+</tr>
+<tr>
+<td align="right">3</td>
+<td>Показатели за 01.12–07.12.2025 совпадают с разделом 7: выручка 6 900,00 ₽ (690000 коп.), себестоимость 4 000,00 ₽ (400000), расходы 1 290,00 ₽ (129000), прибыль 1 610,00 ₽ (161000), маржинальность 23,33%, остатки 2 800,00 ₽ (280000); по товарам А — 4500/2800/850/850/18,89%, Б — 2400/1200/440/760/31,67%; по площадкам Ozon — 5400/3000/990/1410/26,11%, WB — 1500/1000/300/200/13,33%.</td>
+<td>Автотесты сценариев 1, 4, 5; ручная проверка UI.</td>
+</tr>
+<tr>
+<td align="right">4</td>
+<td>FIFO корректен через несколько партий, при равной дате поступление раньше продажи, tie-break по <code>id</code>; backdated-поступление пересчитывает списания и остатки.</td>
+<td>Автотесты сценариев 1, 2.</td>
+</tr>
+<tr>
+<td align="right">5</td>
+<td>Продажа при недостатке остатка на дату отклоняется с HTTP 422 и понятным сообщением; частичной записи нет.</td>
+<td>Автотест сценария 3 (и 6); ручная проверка формы.</td>
+</tr>
+<tr>
+<td align="right">6</td>
+<td>После добавления поступления или продажи все показатели и остатки пересчитываются без полной перезагрузки страницы; форма показывает ошибки 400/422 через <code>message</code>/<code>Alert</code>.</td>
+<td>Автотест сценария 6; ручная проверка UI.</td>
+</tr>
+<tr>
+<td align="right">7</td>
+<td>Интерфейс на Ant Design содержит <code>Layout</code>/<code>Header</code>, <code>DatePicker.RangePicker</code>, <code>Card</code> + <code>Statistic</code> (6 KPI), <code>Tabs</code> («Обзор», «Товары», «Маркетплейсы», «Операции», «Остатки»), <code>Table</code> с <code>expandable</code> для продажи (FIFO + расходы), формы в <code>Modal</code>/<code>Drawer</code>, кнопку сброса; суммы в рублях, маржа с запятой, при нулевой выручке «—».</td>
+<td>Ручная проверка по разделу 8; компонентный тест.</td>
+</tr>
+<tr>
+<td align="right">8</td>
+<td>Реализованы все 10 эндпоинтов раздела 9 с кодами 200/201/400/404/422 и корректными DTO; <code>GET /api/sales/:id/details</code> отдаёт FIFO и расходы.</td>
+<td><code>tests/api.test.ts</code>; ручные <code>curl</code>.</td>
+</tr>
+<tr>
+<td align="right">9</td>
+<td>Эталонный SQL-запрос из раздела 10 исполняется в SQLite и возвращает 4 строки с ожидаемыми суммами (товары А/Б, площадки ozon/wb).</td>
+<td>Интеграционный тест сценария 5; проверка запроса через <code>node:sqlite</code>.</td>
+</tr>
+<tr>
+<td align="right">10</td>
+<td>Автотестов не меньше 3 (план — 6 сценариев), все проходят командой <code>npm run test:run</code>.</td>
+<td>Вывод Vitest, код возврата 0.</td>
+</tr>
+<tr>
+<td align="right">11</td>
+<td><code>next build</code> проходит без файла <code>data/app.db</code> (сборка не зависит от БД); страницы и Route Handlers с БД помечены <code>force-dynamic</code>; при первом запросе пустая БД создаётся и наполняется seed.</td>
+<td>Удалить <code>data/app.db</code>, выполнить <code>npm run build</code> и <code>npm start</code>, открыть <code>/</code>.</td>
+</tr>
+<tr>
+<td align="right">12</td>
+<td>Деплой на Render Free: build <code>npm ci &amp;&amp; npm run build</code>, start <code>npm start</code> (<code>next start -H 0.0.0.0 -p $PORT</code>), сервис отвечает по HTTPS-ссылке Render, после сна просыпается и показывает seed-данные.</td>
+<td>Проверка по ссылке Render и инструкции README.</td>
+</tr>
+<tr>
+<td align="right">13</td>
+<td><code>README.md</code> содержит инструкции локального запуска, деплоя на Render, переменные окружения, ограничения Render Free, описание API, тестовые данные, ожидаемые цифры, эталонный SQL-запрос и кнопку/эндпоинт сброса.</td>
+<td>Чтение README, проверка разделов.</td>
+</tr>
+</tbody></table>
+<h3>12.2. Локальный запуск</h3>
+<p>Требования: Node.js 24 LTS, npm.</p>
+<pre><code class="language-bash">npm install
+npm run dev
+npm run build
+PORT=3000 npm start
+npm run test:run
+</code></pre>
+<p>Локально приложение доступно по адресу <a href="http://localhost:3000">http://localhost:3000</a> (при незаданном <code>PORT</code> скрипт <code>start</code> использует 3000). Команда <code>npm run dev</code> также слушает <a href="http://localhost:3000">http://localhost:3000</a>.</p>
+<p>Переменные окружения (<code>.env.local</code>, необязательны для локального запуска):</p>
+<pre><code class="language-bash">PORT=3000
+HOST=0.0.0.0
+DB_PATH=data/app.db   # по умолчанию data/app.db; для тестов используется :memory:
+</code></pre>
+<p>Первичная инициализация: при первом открытии страницы или вызове <code>/api/*</code> создаётся <code>data/app.db</code>, применяется <code>lib/schema.sql</code>, при пустой таблице <code>products</code> загружается <code>data/seed.json</code> и пересчитывается FIFO. Сброс: кнопка «Сбросить данные» или <code>curl -X POST http://localhost:3000/api/reset</code>.</p>
+<p>Быстрая проверка через <code>curl</code>:</p>
+<pre><code class="language-bash">curl -s &#39;http://localhost:3000/api/dashboard?from=2025-12-01&amp;to=2025-12-07&#39;
+curl -s &#39;http://localhost:3000/api/products?from=2025-12-01&amp;to=2025-12-07&#39;
+curl -s &#39;http://localhost:3000/api/marketplaces?from=2025-12-01&amp;to=2025-12-07&#39;
+curl -s &#39;http://localhost:3000/api/stock?date=2025-12-07&#39;
+curl -s &#39;http://localhost:3000/api/sales/1/details&#39;
+curl -s -X POST http://localhost:3000/api/reset
+</code></pre>
+<p>Ожидаемые ключевые значения dashboard: <code>revenue_kop: 690000</code>, <code>cost_kop: 400000</code>, <code>expenses_kop: 129000</code>, <code>profit_kop: 161000</code>, <code>margin_pct: 23.33</code>, <code>stock.value_kop: 280000</code>.</p>
+<h3>12.3. Деплой на Render</h3>
+<ol>
+<li>Убедиться, что <code>data/app.db</code> отсутствует в репозитории (<code>.gitignore</code>) и <code>package-lock.json</code> закоммичен (<code>npm ci</code> требует lock-файл).</li>
+<li>В Render создать <strong>Web Service</strong> (Free plan), подключить репозиторий, runtime — Node.js; при необходимости указать <code>.node-version</code> = <code>24</code> или переменную <code>NODE_VERSION=24</code>.</li>
+<li>Build Command: <code>npm ci &amp;&amp; npm run build</code>.</li>
+<li>Start Command: <code>npm start</code> (скрипт запускает <code>next start -H 0.0.0.0 -p $PORT</code>).</li>
+<li>Переменные окружения: <code>NODE_VERSION=24</code>, <code>HOST=0.0.0.0</code>; <code>PORT</code> Render выставляет автоматически; опционально <code>DB_PATH=data/app.db</code>.</li>
+<li>Задеплоить; после сборки открыть публичную HTTPS-ссылку (первый запрос после сна может занять около минуты). Проверить dashboard, вкладки, добавление поступления/продажи, ошибку 422, сброс данных.</li>
+<li>Помнить об ограничениях Render Free: сон через 15 минут, пробуждение ~1 минута, эфемерный диск (изменения теряются при перезапуске/передеплое, seed восстанавливается автоматически), один инстанс.</li>
+</ol>
+<h2>13. Ограничения и развитие</h2>
+<h3>13.1. Ограничения прототипа</h3>
+<table>
+<thead>
+<tr>
+<th>Ограничение</th>
+<th>Причина / проявление</th>
+<th>Как обойти в демо / что дальше</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Нет возвратов и отмен</td>
+<td>ТЗ и тестовые данные не содержат возвратов; модель упрощена.</td>
+<td>Возвраты не показываются; расширение — <code>returns</code>/<code>return_lines</code> и <code>return_reversal</code> по документу 1 (раздел 5.3).</td>
+</tr>
+<tr>
+<td>Одна строка на поступление и продажу</td>
+<td>Упрощение ввода и расчёта.</td>
+<td>Несколько товаров в одном документе вводятся отдельными операциями; в модели следующий шаг — <code>receipt_lines</code> и multi-line <code>sale_lines</code>.</td>
+</tr>
+<tr>
+<td>Маркетплейс — поле продажи, без <code>marketplace_listings</code></td>
+<td>Не нужны внешние ID Ozon/WB без интеграций.</td>
+<td>Все товары на Ozon/WB ведутся под внутренним <code>products.id</code>; при интеграциях добавить листинги и маппинг внешних ID.</td>
+</tr>
+<tr>
+<td>Нет реальных интеграций, <code>raw_payload</code>, <code>sync_run</code>, <code>financial_operation</code></td>
+<td>Прототип локальный, данные ручные/seed.</td>
+<td>Синхронизация и сверка — следующий этап по документу 1 (раздел 6) и документу 3.</td>
+</tr>
+<tr>
+<td>Расходы только в разрезе продажи (3 категории)</td>
+<td>В ТЗ расходы привязаны к продажам.</td>
+<td>Общехозяйственные расходы, реклама периода, налоги и распределение — не учитываются; расширяются до <code>expenses</code> с датой/категориями и периодами.</td>
+</tr>
+<tr>
+<td>Только добавление операций; нет редактирования/удаления</td>
+<td>Достаточно для демонстрации пересчёта; снижает риск ошибок.</td>
+<td>Ошибочные данные сбрасываются в seed; правка/отмена — через возвраты и миграции в production-версии.</td>
+</tr>
+<tr>
+<td>Полный пересчёт FIFO после каждой операции</td>
+<td>O(N) по истории; для малого объёма быстро и детерминированно.</td>
+<td>При росте данных — инкрементальный пересчёт от минимальной затронутой даты (документ 1, раздел 5.4).</td>
+</tr>
+<tr>
+<td>SQLite, один инстанс, эфемерный диск на Render</td>
+<td>Бесплатный деплой и простота; диск теряется при перезапуске; сон 15 минут и пробуждение ~1 минута.</td>
+<td>Для production — PostgreSQL и постоянное хранилище; в демо данные восстанавливаются из seed.</td>
+</tr>
+<tr>
+<td>Нет аутентификации и ролей; <code>POST /api/reset</code> открыт</td>
+<td>Демо без пользователей.</td>
+<td>Любой посетитель может менять/сбрасывать данные; в развитии — авторизация, роли, аудит.</td>
+</tr>
+<tr>
+<td>Нет пагинации и экспорта</td>
+<td>Объём данных прототипа мал.</td>
+<td>При росте — пагинация API/таблиц, выгрузка CSV/XLSX, отчётные витрины.</td>
+</tr>
+<tr>
+<td>Маржинальность при выручке 0</td>
+<td>Деление на ноль.</td>
+<td>API возвращает <code>null</code>, UI показывает «—»; в тестах закреплено.</td>
+</tr>
+</tbody></table>
+<h3>13.2. Направление развития</h3>
+<ol>
+<li><strong>Возвраты и обратный FIFO.</strong> Добавить <code>returns</code>, <code>return_lines</code>, <code>allocation_type = &#39;return_reversal&#39;</code>, восстановление партий в обратном порядке списания, пересчёт от минимальной затронутой даты; отражение возвратов в выручке, себестоимости, остатках и UI (по документу 1, разделы 5.3–5.4).</li>
+<li><strong>Интеграции с Ozon и Wildberries.</strong> Ввести <code>marketplace_listings</code>, <code>raw_payloads</code>, <code>sync_runs</code>, <code>financial_operations</code>, коннекторы и планировщик с идемпотентностью и backoff; использовать проверенные методы из документа 1 (Ozon: <code>/v3/product/list</code>, <code>/v4/product/info/stocks</code>, <code>/v2/finance/realization</code>, <code>/v3/finance/transaction/list</code> до 06.07.2026 и <code>/v1/finance/accrual/*</code> как замена; WB: <code>content-api</code>/<code>marketplace-api</code>, <code>/api/v1/supplier/sales</code> как предварительные данные, <code>/api/finance/v1/sales-reports/detailed</code>, устаревший <code>/api/v5/supplier/reportDetailByPeriod</code> не использовать).</li>
+<li><strong>Многострочные документы и партии.</strong> Разделить <code>receipts</code>/<code>receipt_lines</code>/<code>stock_lots</code> и поддержать несколько строк в продаже; расходы распределять по строкам или продаже с явным правилом.</li>
+<li><strong>Расширение финансового контура.</strong> Расходы периода и категории (хранение, штрафы, зарплаты, налоги), распределение общехозяйственных расходов, закрытие периода, сверка с отчётами площадок по <code>financial_operation</code>, контрольные суммы и карантин расхождений.</li>
+<li><strong>Масштабирование и производительность.</strong> Переход на PostgreSQL со схемами документа 1, инкрементальный пересчёт FIFO, индексы и материализованные витрины, пагинация и экспорт отчётов.</li>
+<li><strong>Эксплуатация и безопасность.</strong> Аутентификация и роли (руководитель/менеджер), аудит изменений, резервное копирование, CI (типы, линтер, тесты, smoke-проверки), мониторинг ошибок, защита <code>POST /api/reset</code> и миграции схемы.</li>
+<li><strong>Аналитика и ИИ-ассистент.</strong> Прогноз маржинальности и остатков, алерты по аномалиям, ответы на вопросы руководителя поверх отчётных витрин и API без прямого доступа к первичным таблицам.</li>
+</ol>
+
+</body>
+</html>

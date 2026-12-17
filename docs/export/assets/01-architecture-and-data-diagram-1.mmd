@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph EXT["Внешние системы"]
+        OZON["Ozon Seller API"]
+        WB["Wildberries API"]
+    end
+
+    subgraph INT["Слой интеграций: schema integration"]
+        QUEUE["Очередь и планировщик: sync_runs по аккаунту и методу"]
+        CONN["Коннекторы-адаптеры Ozon и WB"]
+        RAW["Сырые ответы: raw_payloads с хэшем и карантином"]
+        NORM["Нормализация и идемпотентный маппинг"]
+    end
+
+    subgraph CORE["Доменное ядро"]
+        CAT["catalog: products, marketplace_listings"]
+        INV["inventory: receipts, stock_lots, stock_movements"]
+        SALES["sales: sales, sale_lines, returns, return_lines"]
+        FIN["finance: expenses, fifo_allocations, financial_operations"]
+    end
+
+    subgraph REP["Слой отчётности: schema reporting"]
+        MART["Витрины и представления: KPI, товары, площадки, остатки"]
+    end
+
+    APP["API и UI руководителя, будущие модули"]
+
+    OZON --> CONN
+    WB --> CONN
+    QUEUE --> CONN
+    CONN --> RAW
+    RAW --> NORM
+    NORM --> CAT
+    NORM --> INV
+    NORM --> SALES
+    NORM --> FIN
+    CAT --> MART
+    INV --> MART
+    SALES --> MART
+    FIN --> MART
+    MART --> APP

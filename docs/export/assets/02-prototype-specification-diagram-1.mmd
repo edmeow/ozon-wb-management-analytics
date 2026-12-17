@@ -1,0 +1,57 @@
+erDiagram
+    PRODUCTS ||--o{ STOCK_LOTS : "партии товара"
+    PRODUCTS ||--o{ SALE_LINES : "строки продаж"
+    RECEIPTS ||--|| STOCK_LOTS : "создаёт партию"
+    SALES ||--|| SALE_LINES : "содержит строку"
+    SALES ||--|| EXPENSES : "расходы продажи"
+    SALE_LINES ||--o{ FIFO_ALLOCATIONS : "FIFO-списания"
+    STOCK_LOTS ||--o{ FIFO_ALLOCATIONS : "источник себестоимости"
+
+    PRODUCTS {
+        INTEGER id PK
+        TEXT internal_sku UK
+        TEXT name
+        TEXT unit
+    }
+    RECEIPTS {
+        INTEGER id PK
+        TEXT receipt_number
+        TEXT supplier
+        TEXT occurred_at
+    }
+    STOCK_LOTS {
+        INTEGER id PK
+        INTEGER receipt_id FK
+        INTEGER product_id FK
+        TEXT lot_date
+        INTEGER quantity_received
+        INTEGER unit_cost_kop
+    }
+    SALES {
+        INTEGER id PK
+        TEXT marketplace
+        TEXT sale_number
+        TEXT occurred_at
+    }
+    SALE_LINES {
+        INTEGER id PK
+        INTEGER sale_id FK
+        INTEGER product_id FK
+        INTEGER quantity
+        INTEGER unit_price_kop
+    }
+    EXPENSES {
+        INTEGER id PK
+        INTEGER sale_id FK
+        INTEGER commission_kop
+        INTEGER logistics_kop
+        INTEGER advertising_kop
+    }
+    FIFO_ALLOCATIONS {
+        INTEGER id PK
+        INTEGER sale_line_id FK
+        INTEGER stock_lot_id FK
+        INTEGER quantity
+        INTEGER unit_cost_kop
+        INTEGER cost_kop
+    }
