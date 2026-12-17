@@ -3,6 +3,8 @@ import {
   InsufficientStockError,
   ProductNotFoundError,
   ValidationError,
+  createReceiptSchema,
+  createSaleSchema,
 } from './validation';
 import type { CreateReceiptInput, CreateSaleInput } from './validation';
 import type {
@@ -103,6 +105,80 @@ export function recalculateFifo(db: Database.Database): void {
         line.quantity - need,
       );
     }
+  }
+
+  assertAggregateRange(db);
+}
+
+function assertAggregateRange(db: Database.Database): void {
+  let revenue = 0n;
+  let quantityTotal = 0n;
+  const saleLineRows = db
+    .prepare(
+      `
+      SELECT CAST(quantity AS TEXT) AS quantity, CAST(unit_price_kop AS TEXT) AS unit_price_kop
+      FROM sale_lines
+      `,
+    )
+    .all() as Array<Record<'quantity' | 'unit_price_kop', string>>;
+  for (const row of saleLineRows) {
+    const quantity = BigInt(row.quantity);
+    revenue += quantity * BigInt(row.unit_price_kop);
+    quantityTotal += quantity;
+  }
+
+  let cost = 0n;
+  const allocationRows = db
+    .prepare('SELECT CAST(cost_kop AS TEXT) AS cost_kop FROM fifo_allocations')
+    .all() as Array<Record<'cost_kop', string>>;
+  for (const row of allocationRows) {
+    cost += BigInt(row.cost_kop);
+  }
+
+  let expenses = 0n;
+  const expenseRows = db
+    .prepare(
+      `
+      SELECT
+        CAST(commission_kop AS TEXT) AS commission_kop,
+        CAST(logistics_kop AS TEXT) AS logistics_kop,
+        CAST(advertising_kop AS TEXT) AS advertising_kop
+      FROM expenses
+      `,
+    )
+    .all() as Array<Record<'commission_kop' | 'logistics_kop' | 'advertising_kop', string>>;
+  for (const row of expenseRows) {
+    expenses +=
+      BigInt(row.commission_kop) +
+      BigInt(row.logistics_kop) +
+      BigInt(row.advertising_kop);
+  }
+
+  let stockValueUpperBound = 0n;
+  const lotRows = db
+    .prepare(
+      `
+      SELECT
+        CAST(quantity_received AS TEXT) AS quantity_received,
+        CAST(unit_cost_kop AS TEXT) AS unit_cost_kop
+      FROM stock_lots
+      `,
+    )
+    .all() as Array<Record<'quantity_received' | 'unit_cost_kop', string>>;
+  for (const row of lotRows) {
+    const quantityReceived = BigInt(row.quantity_received);
+    stockValueUpperBound += quantityReceived * BigInt(row.unit_cost_kop);
+    quantityTotal += quantityReceived;
+  }
+
+  const total = revenue + cost + expenses + stockValueUpperBound + quantityTotal;
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new ValidationError([
+      {
+        path: 'body',
+        message: 'Суммы и количества операций превышают поддерживаемый диапазон',
+      },
+    ]);
   }
 }
 
@@ -726,22 +802,23 @@ export function createReceipt(
   db: Database.Database,
   input: CreateReceiptInput,
 ): ReceiptCreateResponse {
+  const parsed = createReceiptSchema.parse(input);
   const run = db.transaction((): ReceiptCreateResponse => {
     const product = db
       .prepare('SELECT id FROM products WHERE id = ?')
-      .get(input.product_id);
+      .get(parsed.product_id);
     if (!product) {
-      throw new ProductNotFoundError(input.product_id);
+      throw new ProductNotFoundError(parsed.product_id);
     }
 
-    const receiptNumber = input.receipt_number ?? null;
-    const supplier = input.supplier ?? null;
+    const receiptNumber = parsed.receipt_number ?? null;
+    const supplier = parsed.supplier ?? null;
 
     const receiptResult = db
       .prepare(
         'INSERT INTO receipts (receipt_number, supplier, occurred_at) VALUES (?, ?, ?)',
       )
-      .run(receiptNumber, supplier, input.occurred_at);
+      .run(receiptNumber, supplier, parsed.occurred_at);
     const receiptId = Number(receiptResult.lastInsertRowid);
 
     const lotResult = db
@@ -754,10 +831,10 @@ export function createReceipt(
       )
       .run(
         receiptId,
-        input.product_id,
-        input.occurred_at,
-        input.quantity,
-        input.unit_cost_kop,
+        parsed.product_id,
+        parsed.occurred_at,
+        parsed.quantity,
+        parsed.unit_cost_kop,
       );
     const lotId = Number(lotResult.lastInsertRowid);
 
@@ -768,15 +845,15 @@ export function createReceipt(
         id: receiptId,
         receipt_number: receiptNumber,
         supplier,
-        occurred_at: input.occurred_at,
+        occurred_at: parsed.occurred_at,
       },
       lot: {
         id: lotId,
         receipt_id: receiptId,
-        product_id: input.product_id,
-        lot_date: input.occurred_at,
-        quantity_received: input.quantity,
-        unit_cost_kop: input.unit_cost_kop,
+        product_id: parsed.product_id,
+        lot_date: parsed.occurred_at,
+        quantity_received: parsed.quantity,
+        unit_cost_kop: parsed.unit_cost_kop,
       },
       recalculated: true,
     };
@@ -789,31 +866,30 @@ export function createSale(
   db: Database.Database,
   input: CreateSaleInput,
 ): SaleCreateResponse {
+  const parsed = createSaleSchema.parse(input);
   const run = db.transaction((): SaleCreateResponse => {
     const product = db
       .prepare('SELECT id FROM products WHERE id = ?')
-      .get(input.product_id);
+      .get(parsed.product_id);
     if (!product) {
-      throw new ProductNotFoundError(input.product_id);
+      throw new ProductNotFoundError(parsed.product_id);
     }
 
-    const saleNumber = input.sale_number ?? null;
+    const saleNumber = parsed.sale_number ?? null;
 
     const saleResult = db
       .prepare('INSERT INTO sales (marketplace, sale_number, occurred_at) VALUES (?, ?, ?)')
-      .run(input.marketplace, saleNumber, input.occurred_at);
+      .run(parsed.marketplace, saleNumber, parsed.occurred_at);
     const saleId = Number(saleResult.lastInsertRowid);
 
     const lineResult = db
       .prepare(
         'INSERT INTO sale_lines (sale_id, product_id, quantity, unit_price_kop) VALUES (?, ?, ?, ?)',
       )
-      .run(saleId, input.product_id, input.quantity, input.unit_price_kop);
+      .run(saleId, parsed.product_id, parsed.quantity, parsed.unit_price_kop);
     const saleLineId = Number(lineResult.lastInsertRowid);
 
-    const commission_kop = input.expenses?.commission_kop ?? 0;
-    const logistics_kop = input.expenses?.logistics_kop ?? 0;
-    const advertising_kop = input.expenses?.advertising_kop ?? 0;
+    const { commission_kop, logistics_kop, advertising_kop } = parsed.expenses;
 
     db.prepare(
       `
@@ -829,22 +905,22 @@ export function createSale(
       .all(saleLineId) as SaleDetailsAllocation[];
 
     const expenses_kop = commission_kop + logistics_kop + advertising_kop;
-    const revenue_kop = input.quantity * input.unit_price_kop;
+    const revenue_kop = parsed.quantity * parsed.unit_price_kop;
     const cost_kop = allocations.reduce((sum, allocation) => sum + allocation.cost_kop, 0);
     const profit_kop = revenue_kop - cost_kop - expenses_kop;
 
     return {
       sale: {
         id: saleId,
-        marketplace: input.marketplace,
+        marketplace: parsed.marketplace,
         sale_number: saleNumber,
-        occurred_at: input.occurred_at,
+        occurred_at: parsed.occurred_at,
       },
       line: {
         id: saleLineId,
-        product_id: input.product_id,
-        quantity: input.quantity,
-        unit_price_kop: input.unit_price_kop,
+        product_id: parsed.product_id,
+        quantity: parsed.quantity,
+        unit_price_kop: parsed.unit_price_kop,
       },
       expenses: {
         commission_kop,

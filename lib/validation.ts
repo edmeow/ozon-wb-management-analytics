@@ -126,18 +126,23 @@ const productIdSchema = z
   .int('product_id должен быть целым положительным числом')
   .positive('product_id должен быть целым положительным числом');
 
+export const MAX_QUANTITY = 1_000_000;
+export const MAX_KOP = 1_000_000_000;
+
 function positiveIntSchema(field: string) {
   return z
     .number({ error: `${field}: ожидается целое число` })
     .int(`${field}: ожидается целое число`)
-    .min(1, `${field}: должно быть не меньше 1`);
+    .min(1, `${field}: должно быть не меньше 1`)
+    .max(MAX_QUANTITY, `${field}: должно быть не больше ${MAX_QUANTITY}`);
 }
 
 function moneySchema(field: string) {
   return z
     .number({ error: `${field}: ожидается целое число копеек` })
     .int(`${field}: ожидается целое число копеек`)
-    .min(0, `${field}: не может быть отрицательным`);
+    .min(0, `${field}: не может быть отрицательным`)
+    .max(MAX_KOP, `${field}: должно быть не больше ${MAX_KOP}`);
 }
 
 export const createReceiptSchema = z
