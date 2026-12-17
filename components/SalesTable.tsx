@@ -116,6 +116,14 @@ export function SalesTable({
   const requestTokensRef = useRef<Record<number, number>>({});
   const prevItemsRef = useRef(items);
   const prevStaleRef = useRef(stale);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const itemsChanged = prevItemsRef.current !== items;
@@ -137,14 +145,16 @@ export function SalesTable({
 
   const loadDetails = useCallback(
     async (saleId: number) => {
-      if (stale) return;
+      if (stale || resetting) return;
       const generation = generationRef.current;
       const requestId = ++requestSeqRef.current;
       requestTokensRef.current[saleId] = requestId;
+      const viewVersion = uiStore?.getSalesViewVersion();
       const isCurrent = () =>
         !stale &&
         generationRef.current === generation &&
-        requestTokensRef.current[saleId] === requestId;
+        requestTokensRef.current[saleId] === requestId &&
+        (!uiStore || uiStore.getSalesViewVersion() === viewVersion);
 
       updateUiState((prev) => {
         const nextErrors = { ...prev.detailsErrors };
@@ -161,6 +171,7 @@ export function SalesTable({
           : apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
         const data = await request;
         if (!isCurrent()) return;
+        if (!uiStore && !mountedRef.current) return;
         updateUiState((prev) => ({
           ...prev,
           detailsCache: { ...prev.detailsCache, [saleId]: data },
@@ -168,6 +179,7 @@ export function SalesTable({
         }));
       } catch (err) {
         if (!isCurrent()) return;
+        if (!uiStore && !mountedRef.current) return;
         updateUiState((prev) => ({
           ...prev,
           detailsErrors: {
@@ -178,10 +190,11 @@ export function SalesTable({
         }));
       }
     },
-    [detailsStore, stale, updateUiState],
+    [detailsStore, resetting, stale, uiStore, updateUiState],
   );
 
   useEffect(() => {
+    if (stale || resetting || loading) return;
     for (const key of expandedRowKeys) {
       const saleId = Number(key);
       if (
@@ -192,21 +205,9 @@ export function SalesTable({
         void loadDetails(saleId);
       }
     }
-    return () => {
-      generationRef.current += 1;
-      requestSeqRef.current += 1;
-      requestTokensRef.current = {};
-      if (uiStore) {
-        uiStore.setSalesTableState((prev) =>
-          Object.keys(prev.detailsLoading).length === 0
-            ? prev
-            : { ...prev, detailsLoading: {} },
-        );
-      }
-    };
-    // Rehydrate persisted expanded rows only on mount/unmount.
+    // Rehydrate persisted expanded rows when the view becomes active again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [stale, resetting, loading, loadDetails]);
 
   const handleExpand = (expanded: boolean, record: SaleItem) => {
     if (stale || resetting) return;

@@ -49,6 +49,21 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileOpen]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const desktopQuery = window.matchMedia('(min-width: 1024px)');
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileOpen(false);
+    };
+    if (desktopQuery.matches) setMobileOpen(false);
+    if (typeof desktopQuery.addEventListener === 'function') {
+      desktopQuery.addEventListener('change', handleMediaChange);
+      return () => desktopQuery.removeEventListener('change', handleMediaChange);
+    }
+    desktopQuery.addListener(handleMediaChange);
+    return () => desktopQuery.removeListener(handleMediaChange);
+  }, []);
+
   return (
     <div className="app-shell">
       <div className="app-shell__sidebar">

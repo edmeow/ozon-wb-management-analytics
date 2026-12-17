@@ -28,6 +28,7 @@ export interface DashboardUiStore {
   getTableSort: (tableId: string) => TableSortOrders | undefined;
   setTableSort: (tableId: string, orders: TableSortOrders) => void;
   getSalesTableState: () => SalesTableUiState;
+  getSalesViewVersion: () => number;
   setSalesTableState: (updater: (prev: SalesTableUiState) => SalesTableUiState) => void;
   resetSalesTableView: () => void;
 }
@@ -35,6 +36,7 @@ export interface DashboardUiStore {
 export function createDashboardUiStore(): DashboardUiStore {
   let tableSorts: Record<string, TableSortOrders> = {};
   let salesTableState: SalesTableUiState = EMPTY_SALES_TABLE_UI;
+  let salesViewVersion = 0;
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const listener of listeners) listener();
@@ -57,11 +59,15 @@ export function createDashboardUiStore(): DashboardUiStore {
     getSalesTableState() {
       return salesTableState;
     },
+    getSalesViewVersion() {
+      return salesViewVersion;
+    },
     setSalesTableState(updater) {
       salesTableState = updater(salesTableState);
       emit();
     },
     resetSalesTableView() {
+      salesViewVersion += 1;
       salesTableState = EMPTY_SALES_TABLE_UI;
       emit();
     },

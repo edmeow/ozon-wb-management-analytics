@@ -331,10 +331,17 @@ body {
   height: auto;
   min-height: 64px;
   padding: 12px 24px;
-  background: var(--expim-surface);
+  background: #FFFFFF;
+  background: var(--expim-surface, #FFFFFF);
   border-bottom: 1px solid var(--expim-border);
   box-shadow: 0 4px 18px rgba(11, 11, 15, 0.04);
   line-height: normal;
+}
+
+.app-header.ant-layout-header {
+  background: #FFFFFF;
+  background: var(--expim-surface, #FFFFFF);
+  background-color: var(--expim-surface, #FFFFFF);
 }
 
 .app-header__heading {

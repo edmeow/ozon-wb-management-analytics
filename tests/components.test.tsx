@@ -474,11 +474,153 @@ describe('AppShell routes and persistence', () => {
     const css = readFileSync('app/globals.css', 'utf8');
     expect(css).toMatch(/\.app-header\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s);
     expect(css).toMatch(
+      /\.app-header\.ant-layout-header\s*\{[^}]*background(?:-color)?:\s*(?:#FFFFFF|var\(--expim-surface)/s,
+    );
+    expect(css).toMatch(
       /\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*none;/s,
     );
     expect(css).toMatch(
       /@media \(max-width: 1023px\)[\s\S]*\.app-header \.app-header__menu-button\.ant-btn\s*\{[^}]*display:\s*inline-flex;/s,
     );
+  });
+
+  it('closes the mobile drawer when the viewport switches to desktop', async () => {
+    let changeListener: ((event: MediaQueryListEvent) => void) | null = null;
+    const originalMatchMedia = window.matchMedia;
+    const matchMediaMock = vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: (type: string, listener: (event: MediaQueryListEvent) => void) => {
+        if (query === '(min-width: 1024px)' && type === 'change') {
+          changeListener = listener;
+        }
+      },
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: matchMediaMock,
+    });
+    try {
+      renderDashboard(initialData, '/');
+      fireEvent.click(screen.getByRole('button', { name: 'Открыть меню навигации' }));
+      await waitFor(() => {
+        expect(
+          document.querySelector('.app-shell__drawer')?.closest('.ant-drawer'),
+        ).toHaveClass('ant-drawer-open');
+      });
+      expect(changeListener).not.toBeNull();
+      act(() => {
+        changeListener?.({ matches: true } as MediaQueryListEvent);
+      });
+      await waitFor(() => {
+        expect(
+          document.querySelector('.app-shell__drawer')?.closest('.ant-drawer'),
+        ).not.toHaveClass('ant-drawer-open');
+      });
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  it('keeps an in-flight sale details request across route navigation without refetching', async () => {
+    const detailsRequest = deferred<Response>();
+    let detailsCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') {
+        detailsCalls += 1;
+        return detailsRequest.promise;
+      }
+      return mockReadableDashboard()(input, init);
+    });
+
+    const view = renderDashboard(initialData, '/operations');
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(detailsCalls).toBe(1);
+
+    view.navigate('/stock');
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    view.navigate('/operations');
+    await waitFor(() => {
+      const expandedRow = document.querySelector('.ant-table-expanded-row') as HTMLElement | null;
+      expect(expandedRow).not.toBeNull();
+      expect(within(expandedRow!).getByText('Расходы')).toBeInTheDocument();
+    });
+    expect(detailsCalls).toBe(1);
+  });
+
+  it('does not fetch sale details when remounting during a pending reset', async () => {
+    const detailsRequest = deferred<Response>();
+    const resetRequest = deferred<Response>();
+    let detailsCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') {
+        detailsCalls += 1;
+        return detailsRequest.promise;
+      }
+      if (url === '/api/reset' && init?.method === 'POST') return resetRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    const view = renderDashboard(initialData, '/operations');
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(detailsCalls).toBe(1);
+
+    view.navigate('/stock');
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Дата остатков')).toBeDisabled();
+    });
+
+    view.navigate('/operations');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(detailsCalls).toBe(1);
+    expect(
+      Array.from(document.querySelectorAll('button'))
+        .filter((button) => button.textContent?.trim() === 'Детали')
+        .every((button) => button.disabled),
+    ).toBe(true);
+
+    await act(async () => {
+      resetRequest.resolve(
+        jsonResponse({
+          status: 'ok',
+          seeded: { products: 2 },
+          period: { from: '2025-12-01', to: '2025-12-07' },
+        }),
+      );
+      await resetRequest.promise;
+    });
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
+    });
   });
 
   it('preserves sales sort and expanded rows across route navigation', async () => {
