@@ -87,6 +87,7 @@ export const EXPIM_THEME: ThemeConfig = {
       itemColor: EXPIM_COLORS.muted,
       itemSelectedColor: EXPIM_COLORS.primaryText,
       itemHoverColor: EXPIM_COLORS.primaryTextHover,
+      itemActiveColor: EXPIM_COLORS.primaryTextHover,
       inkBarColor: EXPIM_COLORS.primary,
       titleFontSize: 14,
     },

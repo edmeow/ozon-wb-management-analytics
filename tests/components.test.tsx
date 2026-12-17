@@ -339,12 +339,15 @@ describe('EXPIM brand foundation', () => {
     expect(
       contrastRatio(buttonText, String(EXPIM_THEME.token?.colorPrimaryHover)),
     ).toBeGreaterThanOrEqual(4.5);
-    expect(
-      contrastRatio(
-        String(EXPIM_THEME.components?.Tabs?.itemSelectedColor),
-        String(EXPIM_THEME.token?.colorBgLayout),
-      ),
-    ).toBeGreaterThanOrEqual(4.5);
+    for (const tabStyle of [
+      EXPIM_THEME.components?.Tabs?.itemColor,
+      EXPIM_THEME.components?.Tabs?.itemSelectedColor,
+      EXPIM_THEME.components?.Tabs?.itemHoverColor,
+      EXPIM_THEME.components?.Tabs?.itemActiveColor,
+    ]) {
+      expect(contrastRatio(String(tabStyle), EXPIM_COLORS.canvas)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(String(tabStyle), EXPIM_COLORS.surface)).toBeGreaterThanOrEqual(4.5);
+    }
     expect(
       contrastRatio(String(EXPIM_THEME.token?.colorLink), EXPIM_COLORS.canvas),
     ).toBeGreaterThanOrEqual(4.5);
