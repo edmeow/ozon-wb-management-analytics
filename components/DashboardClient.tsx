@@ -416,7 +416,11 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                           description={stockError}
                         />
                       )}
-                      <StockTable data={stock} loading={loading || stockLoading} />
+                      <StockTable
+                        data={stock}
+                        loading={loading || stockLoading}
+                        resetting={resetting}
+                      />
                     </Space>
                   ),
                 },

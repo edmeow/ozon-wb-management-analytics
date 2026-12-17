@@ -87,13 +87,8 @@ export function SaleDetailsDrawer({
     }
 
     let cancelled = false;
-    const cached = detailsStore?.getCached(activeSaleId);
-    setData(cached ?? null);
+    setData(null);
     setError(null);
-    if (cached) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
 
     const request = detailsStore
@@ -126,12 +121,10 @@ export function SaleDetailsDrawer({
   }, [activeSaleId, detailsStore]);
 
   const renderBody = () => {
+    if (activeSaleId === null) return null;
     if (
       loading ||
-      (activeSaleId !== null &&
-        !data &&
-        !error &&
-        detailsStore?.isPending(activeSaleId) === true)
+      (!data && !error && detailsStore?.isPending(activeSaleId) === true)
     ) {
       return (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>

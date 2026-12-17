@@ -1101,6 +1101,33 @@ describe('DashboardClient stock requests', () => {
     expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-05', expect.anything());
   });
 
+  it('preserves the stock table instance and scroll position after a failed stock lookup', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.startsWith('/api/stock')) {
+        return Promise.resolve(
+          jsonResponse(
+            { error: { code: 'INTERNAL_ERROR', message: 'Сбой остатков' } },
+            500,
+          ),
+        );
+      }
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    const scroller = document.querySelector('.ant-table-content') as HTMLElement;
+    expect(scroller).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+    await screen.findByText('Сбой остатков');
+
+    expect(document.querySelector('.ant-table-content')).toBe(scroller);
+    expect(screen.getByText('Остатки на 07.12.2025')).toBeInTheDocument();
+    expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
+  });
+
   it('resets the stock date picker to the applied date after a period refresh', async () => {
     mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
 
@@ -1686,6 +1713,112 @@ describe('DashboardClient single loading indicator', () => {
     ).toHaveLength(1);
   });
 
+  it('fetches fresh sale details when reopening the drawer after completion', async () => {
+    let detailsCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') {
+        detailsCalls += 1;
+        if (detailsCalls === 1) {
+          return Promise.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+        }
+        return Promise.resolve(
+          jsonResponse(
+            { error: { code: 'NOT_FOUND', message: 'Продажа не найдена' } },
+            404,
+          ),
+        );
+      }
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    const clickDetails = () => {
+      const button = Array.from(document.querySelectorAll('button')).find(
+        (item) => item.textContent?.trim() === 'Детали',
+      );
+      expect(button).toBeDefined();
+      fireEvent.click(button!);
+    };
+
+    clickDetails();
+    const drawer = screen
+      .getByText('Детализация продажи')
+      .closest('.ant-drawer') as HTMLElement;
+    await waitFor(() => {
+      expect(within(drawer).getByText('Расходы')).toBeInTheDocument();
+    });
+    expect(detailsCalls).toBe(1);
+
+    const closeButton = document.querySelector('.ant-drawer-close') as HTMLElement;
+    expect(closeButton).not.toBeNull();
+    fireEvent.click(closeButton);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(detailsCalls).toBe(1);
+
+    clickDetails();
+    await waitFor(() => {
+      expect(screen.getByText('Продажа не найдена')).toBeInTheDocument();
+    });
+    expect(detailsCalls).toBe(2);
+  });
+
+  it('keeps a single indicator when closing the drawer during a pending details request', async () => {
+    const detailsRequest = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') return detailsRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    const detailsButton = Array.from(document.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Детали',
+    );
+    fireEvent.click(detailsButton!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-drawer .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+
+    const spinnerCounts: number[] = [];
+    const observer = new MutationObserver(() => {
+      spinnerCounts.push(visibleSpinCount());
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    const closeButton = document.querySelector('.ant-drawer-close') as HTMLElement;
+    expect(closeButton).not.toBeNull();
+    fireEvent.click(closeButton);
+
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    observer.disconnect();
+    expect(spinnerCounts.length).toBeGreaterThan(0);
+    expect(spinnerCounts.every((count) => count === 1)).toBe(true);
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+    });
+  });
 });
 
 describe('ReceiptFormModal', () => {

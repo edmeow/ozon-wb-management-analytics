@@ -9,6 +9,7 @@ import { useTableSort } from '@/lib/use-table-sort';
 interface StockTableProps {
   data: StockResponse;
   loading?: boolean;
+  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных на выбранную дату';
@@ -16,6 +17,7 @@ const EMPTY_TEXT = 'Нет данных на выбранную дату';
 export function StockTable({
   data,
   loading = false,
+  resetting = false,
 }: StockTableProps) {
   const { applySortOrders, handleTableChange } = useTableSort<StockItem>();
   const columns: ColumnsType<StockItem> = [
@@ -109,7 +111,7 @@ export function StockTable({
 
   return (
     <Table<StockItem>
-      key={loading ? 'loading' : 'idle'}
+      key={resetting ? (loading ? 'reset-loading' : 'reset') : 'table'}
       rowKey={(item) => `${item.lot_id}`}
       columns={applySortOrders(columns)}
       dataSource={data.items}
