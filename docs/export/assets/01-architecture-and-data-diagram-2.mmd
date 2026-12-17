@@ -1,163 +1,34 @@
 erDiagram
-    PRODUCT ||--o{ MARKETPLACE_LISTING : "имеет привязки"
+    PRODUCT ||--o{ MARKETPLACE_LISTING : "привязка к площадке"
     PRODUCT ||--o{ RECEIPT_LINE : "поступает"
     PRODUCT ||--o{ STOCK_LOT : "хранится в партиях"
     PRODUCT ||--o{ STOCK_MOVEMENT : "учитывается в движениях"
     PRODUCT ||--o{ SALE_LINE : "продаётся"
     PRODUCT ||--o{ RETURN_LINE : "возвращается"
-    PRODUCT ||--o{ EXPENSE : "расходы товара"
+    PRODUCT |o--o{ EXPENSE : "расходы товара"
 
     RECEIPT ||--|{ RECEIPT_LINE : "содержит"
     RECEIPT_LINE ||--|| STOCK_LOT : "создаёт партию"
     STOCK_LOT ||--o{ STOCK_MOVEMENT : "движения партии"
 
-    MARKETPLACE_LISTING ||--o{ SALE_LINE : "внешний ID продажи"
+    MARKETPLACE_LISTING |o--o{ SALE_LINE : "внешний ID продажи"
     SALE ||--|{ SALE_LINE : "содержит"
-    SALE ||--o{ RETURN : "возврат по продаже"
+    SALE |o--o{ RETURN : "возврат по продаже"
     RETURN ||--|{ RETURN_LINE : "содержит"
-    SALE_LINE ||--o{ RETURN_LINE : "возвращается"
+    SALE_LINE |o--o{ RETURN_LINE : "возвращается"
 
     SALE_LINE ||--o{ FIFO_ALLOCATION : "списывает партии"
-    RETURN_LINE ||--o{ FIFO_ALLOCATION : "восстанавливает партии"
+    RETURN_LINE |o--o{ FIFO_ALLOCATION : "восстанавливает партии"
     STOCK_LOT ||--o{ FIFO_ALLOCATION : "источник себестоимости"
 
-    SALE ||--o{ EXPENSE : "расходы продажи"
-    SALE ||--o{ FINANCIAL_OPERATION : "начисления по продаже"
-    RETURN ||--o{ FINANCIAL_OPERATION : "начисления по возврату"
-    EXPENSE ||--o{ FINANCIAL_OPERATION : "связанная операция"
+    SALE |o--o{ EXPENSE : "расходы продажи"
+    SALE |o--o{ FINANCIAL_OPERATION : "начисления по продаже"
+    RETURN |o--o{ FINANCIAL_OPERATION : "начисления по возврату"
+    EXPENSE |o--o{ FINANCIAL_OPERATION : "связанная операция"
 
-    SYNC_RUN ||--o{ RAW_PAYLOAD : "получено в запуске"
-    RAW_PAYLOAD ||--o{ RECEIPT : "источник данных"
-    RAW_PAYLOAD ||--o{ SALE : "источник данных"
-    RAW_PAYLOAD ||--o{ RETURN : "источник данных"
-    RAW_PAYLOAD ||--o{ EXPENSE : "источник данных"
-    RAW_PAYLOAD ||--o{ FINANCIAL_OPERATION : "источник данных"
-
-    PRODUCT {
-        bigint id PK
-        text internal_sku
-        text name
-        text unit
-        boolean is_active
-    }
-    MARKETPLACE_LISTING {
-        bigint id PK
-        bigint product_id FK
-        text marketplace
-        text account_id
-        text external_id
-        text external_sku
-        text offer_id
-        text vendor_code
-        text barcode
-        text nm_id
-    }
-    RECEIPT {
-        bigint id PK
-        text receipt_number
-        date occurred_at
-        text source
-        text external_id
-    }
-    RECEIPT_LINE {
-        bigint id PK
-        bigint receipt_id FK
-        bigint product_id FK
-        int quantity
-        bigint unit_cost_kop
-    }
-    STOCK_LOT {
-        bigint id PK
-        bigint product_id FK
-        bigint receipt_line_id FK
-        date lot_date
-        int quantity_received
-        bigint unit_cost_kop
-    }
-    STOCK_MOVEMENT {
-        bigint id PK
-        bigint product_id FK
-        bigint stock_lot_id FK
-        text movement_type
-        int quantity_delta
-        date occurred_at
-    }
-    SALE {
-        bigint id PK
-        text marketplace
-        text account_id
-        text external_id
-        date occurred_at
-        text status
-    }
-    SALE_LINE {
-        bigint id PK
-        bigint sale_id FK
-        bigint product_id FK
-        bigint listing_id FK
-        int quantity
-        bigint unit_price_kop
-    }
-    RETURN {
-        bigint id PK
-        bigint sale_id FK
-        text marketplace
-        text account_id
-        date occurred_at
-    }
-    RETURN_LINE {
-        bigint id PK
-        bigint return_id FK
-        bigint sale_line_id FK
-        bigint product_id FK
-        int quantity
-        bigint refund_kop
-    }
-    FIFO_ALLOCATION {
-        bigint id PK
-        bigint sale_line_id FK
-        bigint return_line_id FK
-        bigint stock_lot_id FK
-        text allocation_type
-        int quantity
-        bigint unit_cost_kop
-        bigint cost_kop
-    }
-    EXPENSE {
-        bigint id PK
-        bigint sale_id FK
-        bigint product_id FK
-        text category
-        date occurred_at
-        bigint amount_kop
-    }
-    FINANCIAL_OPERATION {
-        bigint id PK
-        text marketplace
-        text account_id
-        date occurred_at
-        text operation_type
-        bigint amount_kop
-        bigint sale_id FK
-        bigint return_id FK
-        bigint expense_id FK
-    }
-    RAW_PAYLOAD {
-        bigint id PK
-        bigint sync_run_id FK
-        text marketplace
-        text account_id
-        text entity_type
-        text external_id
-        text payload_hash
-        text status
-    }
-    SYNC_RUN {
-        bigint id PK
-        text marketplace
-        text account_id
-        text method
-        text status
-        date period_from
-        date period_to
-    }
+    SYNC_RUN |o--o{ RAW_PAYLOAD : "получено в запуске"
+    RAW_PAYLOAD |o--o{ RECEIPT : "источник данных"
+    RAW_PAYLOAD |o--o{ SALE : "источник данных"
+    RAW_PAYLOAD |o--o{ RETURN : "источник данных"
+    RAW_PAYLOAD |o--o{ EXPENSE : "источник данных"
+    RAW_PAYLOAD |o--o{ FINANCIAL_OPERATION : "источник данных"
