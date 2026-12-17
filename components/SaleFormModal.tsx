@@ -126,7 +126,6 @@ export function SaleFormModal({
       confirmLoading={submitting}
       cancelButtonProps={{ disabled: submitting }}
       mask={{ closable: !submitting }}
-      forceRender
       width={680}
       onOk={() => form.submit()}
       onCancel={() => {

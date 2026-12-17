@@ -111,7 +111,6 @@ export function ReceiptFormModal({
       confirmLoading={submitting}
       cancelButtonProps={{ disabled: submitting }}
       mask={{ closable: !submitting }}
-      forceRender
       width={640}
       onOk={() => form.submit()}
       onCancel={() => {
