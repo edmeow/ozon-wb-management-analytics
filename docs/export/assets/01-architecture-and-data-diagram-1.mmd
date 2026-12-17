@@ -5,10 +5,10 @@ flowchart LR
     end
 
     subgraph INT["Слой интеграций: schema integration"]
-        QUEUE["Очередь и планировщик: sync_runs по аккаунту и методу"]
+        QUEUE["Очередь и планировщик: sync_runs (кабинет, тип данных, период)"]
         CONN["Коннекторы-адаптеры Ozon и WB"]
-        RAW["Сырые ответы: raw_payloads с хэшем и карантином"]
-        NORM["Нормализация и идемпотентный маппинг"]
+        RAW["Сырые ответы API: raw_payloads (хэш, карантин)"]
+        NORM["Разбор ответов и защита от дублей"]
     end
 
     subgraph CORE["Доменное ядро"]
