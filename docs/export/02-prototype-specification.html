@@ -897,30 +897,30 @@ CREATE INDEX IF NOT EXISTS fifo_allocations_stock_lot_idx
 </thead>
 <tbody><tr>
 <td align="right">1 (Ozon, Товар А)</td>
-<td align="right">330,00 (33000)</td>
-<td align="right">120,00 (12000)</td>
+<td align="right">300,00 (30000)</td>
 <td align="right">100,00 (10000)</td>
+<td align="right">150,00 (15000)</td>
 <td align="right">550,00 (55000)</td>
 </tr>
 <tr>
 <td align="right">2 (WB, Товар А)</td>
-<td align="right">180,00 (18000)</td>
-<td align="right">70,00 (7000)</td>
+<td align="right">150,00 (15000)</td>
 <td align="right">50,00 (5000)</td>
+<td align="right">100,00 (10000)</td>
 <td align="right">300,00 (30000)</td>
 </tr>
 <tr>
 <td align="right">3 (Ozon, Товар Б)</td>
-<td align="right">264,00 (26400)</td>
-<td align="right">96,00 (9600)</td>
+<td align="right">240,00 (24000)</td>
+<td align="right">120,00 (12000)</td>
 <td align="right">80,00 (8000)</td>
 <td align="right">440,00 (44000)</td>
 </tr>
 <tr>
 <td align="right"><strong>Итого</strong></td>
-<td align="right"><strong>774,00 (77400)</strong></td>
-<td align="right"><strong>286,00 (28600)</strong></td>
-<td align="right"><strong>230,00 (23000)</strong></td>
+<td align="right"><strong>690,00 (69000)</strong></td>
+<td align="right"><strong>270,00 (27000)</strong></td>
+<td align="right"><strong>330,00 (33000)</strong></td>
 <td align="right"><strong>1 290,00 (129000)</strong></td>
 </tr>
 </tbody></table>
@@ -969,9 +969,9 @@ CREATE INDEX IF NOT EXISTS fifo_allocations_stock_lot_idx
       &quot;quantity&quot;: 2,
       &quot;unit_price_kop&quot;: 150000,
       &quot;expenses&quot;: {
-        &quot;commission_kop&quot;: 33000,
-        &quot;logistics_kop&quot;: 12000,
-        &quot;advertising_kop&quot;: 10000
+        &quot;commission_kop&quot;: 30000,
+        &quot;logistics_kop&quot;: 10000,
+        &quot;advertising_kop&quot;: 15000
       }
     },
     {
@@ -983,9 +983,9 @@ CREATE INDEX IF NOT EXISTS fifo_allocations_stock_lot_idx
       &quot;quantity&quot;: 1,
       &quot;unit_price_kop&quot;: 150000,
       &quot;expenses&quot;: {
-        &quot;commission_kop&quot;: 18000,
-        &quot;logistics_kop&quot;: 7000,
-        &quot;advertising_kop&quot;: 5000
+        &quot;commission_kop&quot;: 15000,
+        &quot;logistics_kop&quot;: 5000,
+        &quot;advertising_kop&quot;: 10000
       }
     },
     {
@@ -997,8 +997,8 @@ CREATE INDEX IF NOT EXISTS fifo_allocations_stock_lot_idx
       &quot;quantity&quot;: 2,
       &quot;unit_price_kop&quot;: 120000,
       &quot;expenses&quot;: {
-        &quot;commission_kop&quot;: 26400,
-        &quot;logistics_kop&quot;: 9600,
+        &quot;commission_kop&quot;: 24000,
+        &quot;logistics_kop&quot;: 12000,
         &quot;advertising_kop&quot;: 8000
       }
     }
@@ -1041,9 +1041,9 @@ INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop) VALUE
     (3, 3, 2, 2, 120000);
 
 INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop) VALUES
-    (1, 1, 33000, 12000, 10000),
-    (2, 2, 18000, 7000, 5000),
-    (3, 3, 26400, 9600, 8000);
+    (1, 1, 30000, 10000, 15000),
+    (2, 2, 15000, 5000, 10000),
+    (3, 3, 24000, 12000, 8000);
 
 INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cost_kop) VALUES
     (1, 1, 1, 1, 80000),
@@ -1401,7 +1401,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
 <li>Открывает ссылку (на Render первый запрос после сна — до ~1 минуты) и видит за 01.12–07.12.2025: выручку 6 900,00 ₽, расходы 1 290,00 ₽, себестоимость 4 000,00 ₽, прибыль 1 610,00 ₽, маржинальность 23,33%, стоимость остатков 2 800,00 ₽.</li>
 <li>На вкладке «Обзор» сравнивает товары и площадки; на «Товарах» видит, что Товар Б маржинальнее (31,67% против 18,89%), а Товар А даёт большую абсолютную прибыль (850,00 ₽).</li>
 <li>На вкладке «Маркетплейсы» видит, что Ozon приносит 5 400,00 ₽ выручки и 1 410,00 ₽ прибыли (26,11%), WB — 1 500,00 ₽ и 200,00 ₽ (13,33%).</li>
-<li>На вкладке «Операции» раскрывает продажу Ozon от 05.12 и видит списание: 1 шт из партии от 01.12 по 800,00 ₽ и 1 шт из партии от 03.12 по 1 000,00 ₽; расходы 550,00 ₽ (330 + 120 + 100).</li>
+<li>На вкладке «Операции» раскрывает продажу Ozon от 05.12 и видит списание: 1 шт из партии от 01.12 по 800,00 ₽ и 1 шт из партии от 03.12 по 1 000,00 ₽; расходы 550,00 ₽ (300 + 100 + 150).</li>
 <li>На вкладке «Остатки» на 07.12 видит 1 шт Товара А (1 000,00 ₽) и 3 шт Товара Б (1 800,00 ₽).</li>
 <li>Добавляет поступление или продажу — показатели и остатки пересчитываются сразу; при попытке продать больше остатка получает понятное сообщение об ошибке без изменения данных. Кнопкой «Сбросить данные» возвращает демо-состояние.</li>
 </ol>
@@ -1440,7 +1440,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
 <tr>
 <td align="right">404</td>
 <td><code>NOT_FOUND</code></td>
-<td>Ресурс не найден: <code>GET /api/sales/:id/details</code> для несуществующей продажи, неизвестный маршрут API.</td>
+<td><code>GET /api/sales/:id/details</code> для несуществующей продажи.</td>
 </tr>
 <tr>
 <td align="right">422</td>
@@ -1468,9 +1468,9 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
   &quot;cost_kop&quot;: 400000,
   &quot;expenses_kop&quot;: 129000,
   &quot;expenses_breakdown&quot;: {
-    &quot;commission_kop&quot;: 77400,
-    &quot;logistics_kop&quot;: 28600,
-    &quot;advertising_kop&quot;: 23000
+    &quot;commission_kop&quot;: 69000,
+    &quot;logistics_kop&quot;: 27000,
+    &quot;advertising_kop&quot;: 33000
   },
   &quot;profit_kop&quot;: 161000,
   &quot;margin_pct&quot;: 23.33,
@@ -1742,9 +1742,9 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
     }
   ],
   &quot;expenses&quot;: {
-    &quot;commission_kop&quot;: 33000,
-    &quot;logistics_kop&quot;: 12000,
-    &quot;advertising_kop&quot;: 10000,
+    &quot;commission_kop&quot;: 30000,
+    &quot;logistics_kop&quot;: 10000,
+    &quot;advertising_kop&quot;: 15000,
     &quot;total_kop&quot;: 55000
   },
   &quot;totals&quot;: {
@@ -1942,7 +1942,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
   },
   &quot;allocations&quot;: [
     {
-      &quot;id&quot;: 5,
+      &quot;id&quot;: 9,
       &quot;stock_lot_id&quot;: 3,
       &quot;lot_date&quot;: &quot;2025-12-04&quot;,
       &quot;quantity&quot;: 1,
@@ -1960,6 +1960,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
   &quot;recalculated&quot;: true
 }
 </code></pre>
+<p>Примечание: <code>fifo_allocations.id</code> — производный суррогатный ключ. При полном пересчёте таблица очищается и заполняется заново в хронологическом порядке FIFO, поэтому при <code>AUTOINCREMENT</code> идентификаторы переназначаются: после seed (id 1–4) пять списаний получают id 5–9, и списание последней продажи 4 имеет id 9. Клиент не должен полагаться на конкретные значения <code>fifo_allocations.id</code> между пересчётами.</p>
 <p>Пример ответа 422 при недостатке остатка (запрос <code>product_id: 2</code>, <code>quantity: 4</code>, дата <code>2025-12-08</code>):</p>
 <pre><code class="language-json">{
   &quot;error&quot;: {

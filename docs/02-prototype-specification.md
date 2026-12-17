@@ -522,10 +522,10 @@ function recalculateFifo(db: Database): void {
 
 | Продажа `id` | Комиссия, ₽ (коп.) | Логистика, ₽ (коп.) | Реклама, ₽ (коп.) | Итого, ₽ (коп.) |
 |---:|---:|---:|---:|---:|
-| 1 (Ozon, Товар А) | 330,00 (33000) | 120,00 (12000) | 100,00 (10000) | 550,00 (55000) |
-| 2 (WB, Товар А) | 180,00 (18000) | 70,00 (7000) | 50,00 (5000) | 300,00 (30000) |
-| 3 (Ozon, Товар Б) | 264,00 (26400) | 96,00 (9600) | 80,00 (8000) | 440,00 (44000) |
-| **Итого** | **774,00 (77400)** | **286,00 (28600)** | **230,00 (23000)** | **1 290,00 (129000)** |
+| 1 (Ozon, Товар А) | 300,00 (30000) | 100,00 (10000) | 150,00 (15000) | 550,00 (55000) |
+| 2 (WB, Товар А) | 150,00 (15000) | 50,00 (5000) | 100,00 (10000) | 300,00 (30000) |
+| 3 (Ozon, Товар Б) | 240,00 (24000) | 120,00 (12000) | 80,00 (8000) | 440,00 (44000) |
+| **Итого** | **690,00 (69000)** | **270,00 (27000)** | **330,00 (33000)** | **1 290,00 (129000)** |
 
 ### 6.5. `data/seed.json`
 
@@ -574,9 +574,9 @@ function recalculateFifo(db: Database): void {
       "quantity": 2,
       "unit_price_kop": 150000,
       "expenses": {
-        "commission_kop": 33000,
-        "logistics_kop": 12000,
-        "advertising_kop": 10000
+        "commission_kop": 30000,
+        "logistics_kop": 10000,
+        "advertising_kop": 15000
       }
     },
     {
@@ -588,9 +588,9 @@ function recalculateFifo(db: Database): void {
       "quantity": 1,
       "unit_price_kop": 150000,
       "expenses": {
-        "commission_kop": 18000,
-        "logistics_kop": 7000,
-        "advertising_kop": 5000
+        "commission_kop": 15000,
+        "logistics_kop": 5000,
+        "advertising_kop": 10000
       }
     },
     {
@@ -602,8 +602,8 @@ function recalculateFifo(db: Database): void {
       "quantity": 2,
       "unit_price_kop": 120000,
       "expenses": {
-        "commission_kop": 26400,
-        "logistics_kop": 9600,
+        "commission_kop": 24000,
+        "logistics_kop": 12000,
         "advertising_kop": 8000
       }
     }
@@ -649,9 +649,9 @@ INSERT INTO sale_lines (id, sale_id, product_id, quantity, unit_price_kop) VALUE
     (3, 3, 2, 2, 120000);
 
 INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop) VALUES
-    (1, 1, 33000, 12000, 10000),
-    (2, 2, 18000, 7000, 5000),
-    (3, 3, 26400, 9600, 8000);
+    (1, 1, 30000, 10000, 15000),
+    (2, 2, 15000, 5000, 10000),
+    (3, 3, 24000, 12000, 8000);
 
 INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cost_kop) VALUES
     (1, 1, 1, 1, 80000),
@@ -783,7 +783,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
 1. Открывает ссылку (на Render первый запрос после сна — до ~1 минуты) и видит за 01.12–07.12.2025: выручку 6 900,00 ₽, расходы 1 290,00 ₽, себестоимость 4 000,00 ₽, прибыль 1 610,00 ₽, маржинальность 23,33%, стоимость остатков 2 800,00 ₽.
 2. На вкладке «Обзор» сравнивает товары и площадки; на «Товарах» видит, что Товар Б маржинальнее (31,67% против 18,89%), а Товар А даёт большую абсолютную прибыль (850,00 ₽).
 3. На вкладке «Маркетплейсы» видит, что Ozon приносит 5 400,00 ₽ выручки и 1 410,00 ₽ прибыли (26,11%), WB — 1 500,00 ₽ и 200,00 ₽ (13,33%).
-4. На вкладке «Операции» раскрывает продажу Ozon от 05.12 и видит списание: 1 шт из партии от 01.12 по 800,00 ₽ и 1 шт из партии от 03.12 по 1 000,00 ₽; расходы 550,00 ₽ (330 + 120 + 100).
+4. На вкладке «Операции» раскрывает продажу Ozon от 05.12 и видит списание: 1 шт из партии от 01.12 по 800,00 ₽ и 1 шт из партии от 03.12 по 1 000,00 ₽; расходы 550,00 ₽ (300 + 100 + 150).
 5. На вкладке «Остатки» на 07.12 видит 1 шт Товара А (1 000,00 ₽) и 3 шт Товара Б (1 800,00 ₽).
 6. Добавляет поступление или продажу — показатели и остатки пересчитываются сразу; при попытке продать больше остатка получает понятное сообщение об ошибке без изменения данных. Кнопкой «Сбросить данные» возвращает демо-состояние.
 
@@ -812,7 +812,7 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
 | HTTP-статус | Код `error.code` | Когда возвращается |
 |---:|---|---|
 | 400 | `VALIDATION_ERROR` | Ошибка Zod: параметры запроса, JSON-тело, типы, форматы дат, `from > to`, лишние поля, неверный `id` в пути. |
-| 404 | `NOT_FOUND` | Ресурс не найден: `GET /api/sales/:id/details` для несуществующей продажи, неизвестный маршрут API. |
+| 404 | `NOT_FOUND` | `GET /api/sales/:id/details` для несуществующей продажи. |
 | 422 | `PRODUCT_NOT_FOUND` | В `POST /api/receipts` или `POST /api/sales` передан `product_id`, которого нет в `products`. |
 | 422 | `INSUFFICIENT_STOCK` | В `POST /api/sales` продажа не покрывается остатком на её дату (вся транзакция откатывается). |
 | 500 | `INTERNAL_ERROR` | Непредвиденная ошибка сервера; сообщение без stack trace. |
@@ -832,9 +832,9 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
   "cost_kop": 400000,
   "expenses_kop": 129000,
   "expenses_breakdown": {
-    "commission_kop": 77400,
-    "logistics_kop": 28600,
-    "advertising_kop": 23000
+    "commission_kop": 69000,
+    "logistics_kop": 27000,
+    "advertising_kop": 33000
   },
   "profit_kop": 161000,
   "margin_pct": 23.33,
@@ -1148,9 +1148,9 @@ INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cos
     }
   ],
   "expenses": {
-    "commission_kop": 33000,
-    "logistics_kop": 12000,
-    "advertising_kop": 10000,
+    "commission_kop": 30000,
+    "logistics_kop": 10000,
+    "advertising_kop": 15000,
     "total_kop": 55000
   },
   "totals": {
@@ -1272,7 +1272,7 @@ DTO (Zod, strict):
   },
   "allocations": [
     {
-      "id": 5,
+      "id": 9,
       "stock_lot_id": 3,
       "lot_date": "2025-12-04",
       "quantity": 1,
@@ -1290,6 +1290,8 @@ DTO (Zod, strict):
   "recalculated": true
 }
 ```
+
+Примечание: `fifo_allocations.id` — производный суррогатный ключ. При полном пересчёте таблица очищается и заполняется заново в хронологическом порядке FIFO, поэтому при `AUTOINCREMENT` идентификаторы переназначаются: после seed (id 1–4) пять списаний получают id 5–9, и списание последней продажи 4 имеет id 9. Клиент не должен полагаться на конкретные значения `fifo_allocations.id` между пересчётами.
 
 Пример ответа 422 при недостатке остатка (запрос `product_id: 2`, `quantity: 4`, дата `2025-12-08`):
 

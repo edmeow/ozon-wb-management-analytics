@@ -213,15 +213,38 @@ if (doc2Text) {
               (2, 2, 1, 1, 150000),
               (3, 3, 2, 2, 120000);
           INSERT INTO expenses (id, sale_id, commission_kop, logistics_kop, advertising_kop) VALUES
-              (1, 1, 33000, 12000, 10000),
-              (2, 2, 18000, 7000, 5000),
-              (3, 3, 26400, 9600, 8000);
+              (1, 1, 30000, 10000, 15000),
+              (2, 2, 15000, 5000, 10000),
+              (3, 3, 24000, 12000, 8000);
           INSERT INTO fifo_allocations (id, sale_line_id, stock_lot_id, quantity, unit_cost_kop) VALUES
               (1, 1, 1, 1, 80000),
               (2, 1, 2, 1, 100000),
               (3, 2, 2, 1, 100000),
               (4, 3, 3, 2, 60000);
         `);
+      }
+
+      const expenseTotalsRow = db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(commission_kop), 0) AS commission_kop,
+             COALESCE(SUM(logistics_kop), 0) AS logistics_kop,
+             COALESCE(SUM(advertising_kop), 0) AS advertising_kop,
+             COALESCE(SUM(commission_kop + logistics_kop + advertising_kop), 0) AS total_kop
+           FROM expenses`,
+        )
+        .get();
+      const expectedExpenseTotals = {
+        commission_kop: 69000,
+        logistics_kop: 27000,
+        advertising_kop: 33000,
+        total_kop: 129000,
+      };
+      for (const [field, expectedValue] of Object.entries(expectedExpenseTotals)) {
+        check(
+          Number(expenseTotalsRow[field]) === expectedValue,
+          `Расходы seed: ${field} = ${expenseTotalsRow[field]}, ожидалось ${expectedValue}`,
+        );
       }
 
       const rows = db.prepare(reportBlocks[0].content).all();
