@@ -20,9 +20,9 @@ interface SaleDetailsDrawerProps {
   onClose: () => void;
 }
 
-const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = {
-  ozon: { label: 'Ozon', color: 'blue' },
-  wb: { label: 'Wildberries', color: 'purple' },
+const MARKETPLACE_META: Record<Marketplace, { label: string; className: string }> = {
+  ozon: { label: 'Ozon', className: 'expim-tag expim-tag--ozon' },
+  wb: { label: 'Wildberries', className: 'expim-tag expim-tag--wb' },
 };
 
 interface DrawerError {
@@ -127,7 +127,7 @@ export function SaleDetailsDrawer({
       (!data && !error && detailsStore?.isPending(activeSaleId) === true)
     ) {
       return (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}>
+        <div className="expim-drawer-loading">
           <Spin />
         </div>
       );
@@ -152,8 +152,9 @@ export function SaleDetailsDrawer({
     const marketplace = MARKETPLACE_META[data.sale.marketplace];
 
     return (
-      <>
+      <div className="expim-drawer-body">
         <Descriptions
+          className="expim-descriptions"
           title="Продажа"
           size="small"
           column={2}
@@ -167,7 +168,7 @@ export function SaleDetailsDrawer({
             {
               key: 'marketplace',
               label: 'Площадка',
-              children: <Tag color={marketplace.color}>{marketplace.label}</Tag>,
+              children: <Tag className={marketplace.className}>{marketplace.label}</Tag>,
             },
             {
               key: 'sale_number',
@@ -198,8 +199,10 @@ export function SaleDetailsDrawer({
           ]}
         />
 
+        <div className="expim-drawer-section-title">FIFO-списания по партиям</div>
         <Table<SaleDetailsAllocation>
-          style={{ marginTop: 16 }}
+          className="expim-table expim-drawer-table"
+          style={{ marginTop: 8 }}
           size="small"
           rowKey="id"
           columns={allocationColumns}
@@ -210,6 +213,7 @@ export function SaleDetailsDrawer({
         />
 
         <Descriptions
+          className="expim-descriptions expim-drawer-expenses"
           title="Расходы"
           size="small"
           column={2}
@@ -239,27 +243,51 @@ export function SaleDetailsDrawer({
           ]}
         />
 
-        <Row gutter={16} style={{ marginTop: 16 }}>
-          <Col span={8}>
-            <Statistic title="Себестоимость" value={formatRub(data.totals.cost_kop)} />
+        <Row gutter={[12, 12]} style={{ marginTop: 16 }}>
+          <Col xs={24} sm={8}>
+            <div className="expim-stat-tile">
+              <Statistic
+                title="Себестоимость"
+                value={formatRub(data.totals.cost_kop)}
+              />
+            </div>
           </Col>
-          <Col span={8}>
-            <Statistic
-              title="Прибыль"
-              value={formatRub(data.totals.profit_kop)}
-              styles={{ content: { color: data.totals.profit_kop >= 0 ? '#3f8600' : '#cf1322' } }}
-            />
+          <Col xs={24} sm={8}>
+            <div
+              className={`expim-stat-tile ${
+                data.totals.profit_kop >= 0
+                  ? 'expim-stat-tile--positive'
+                  : 'expim-stat-tile--negative'
+              }`}
+            >
+              <Statistic
+                title="Прибыль"
+                value={formatRub(data.totals.profit_kop)}
+                styles={{
+                  content: {
+                    color:
+                      data.totals.profit_kop >= 0 ? '#157A4A' : '#B42318',
+                  },
+                }}
+              />
+            </div>
           </Col>
-          <Col span={8}>
-            <Statistic title="Маржинальность" value={formatPercent(data.totals.margin_pct)} />
+          <Col xs={24} sm={8}>
+            <div className="expim-stat-tile">
+              <Statistic
+                title="Маржинальность"
+                value={formatPercent(data.totals.margin_pct)}
+              />
+            </div>
           </Col>
         </Row>
-      </>
+      </div>
     );
   };
 
   return (
     <Drawer
+      className="expim-drawer expim-sale-details-drawer"
       title="Детализация продажи"
       size={640}
       open={activeSaleId !== null}

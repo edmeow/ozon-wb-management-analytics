@@ -341,14 +341,30 @@ body {
 .app-header.ant-layout-header {
   background: #FFFFFF;
   background: var(--expim-surface, #FFFFFF);
-  background-color: var(--expim-surface, #FFFFFF);
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .app-header__heading {
   display: flex;
+  flex: 1 1 240px;
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+.app-header__actions {
+  justify-content: flex-end;
+  row-gap: 8px !important;
+}
+
+.app-header .app-header__range-picker {
+  width: 260px;
+}
+
+.app-header__actions .ant-btn {
+  white-space: nowrap;
 }
 
 .app-header__titles {
@@ -978,5 +994,210 @@ body {
 
   .expim-kpi-card__value {
     font-size: 23px;
+  }
+}
+
+/* Task 5 — Header, forms, drawers and responsive polish */
+.expim-modal .ant-modal-content {
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+.expim-modal .ant-modal-header {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--expim-border);
+}
+
+.expim-modal-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.expim-modal-title__main {
+  color: var(--expim-ink);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.expim-modal-title__hint {
+  color: var(--expim-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.expim-form-section {
+  margin-bottom: 16px;
+}
+
+.expim-form-section:last-child {
+  margin-bottom: 0;
+}
+
+.expim-form-section-label {
+  margin-bottom: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--expim-border);
+  color: var(--expim-orange-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.expim-form-section:first-of-type .expim-form-section-label {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.expim-form-hint {
+  margin: -4px 0 10px;
+  color: var(--expim-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.expim-form .ant-form-item {
+  margin-bottom: 16px;
+}
+
+.expim-form .ant-form-item-extra {
+  color: var(--expim-muted);
+  font-size: 11px;
+}
+
+.expim-drawer .ant-drawer-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--expim-border);
+}
+
+.expim-drawer .ant-drawer-title {
+  color: var(--expim-ink);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.expim-drawer .ant-drawer-body {
+  padding: 20px 24px;
+}
+
+.expim-drawer .ant-drawer-content-wrapper {
+  max-width: 100vw;
+}
+
+.expim-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.expim-drawer-hint {
+  margin: 0;
+  color: var(--expim-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.expim-drawer-section-title {
+  color: var(--expim-orange-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.expim-drawer-table {
+  overflow: hidden;
+  border: 1px solid var(--expim-border);
+  border-radius: 12px;
+}
+
+.expim-drawer-loading {
+  display: flex;
+  justify-content: center;
+  padding: 48px;
+}
+
+.expim-descriptions .ant-descriptions-header {
+  margin-bottom: 12px;
+}
+
+.expim-descriptions .ant-descriptions-title {
+  color: var(--expim-ink);
+  font-weight: 800;
+}
+
+.expim-stat-tile {
+  height: 100%;
+  padding: 14px;
+  border: 1px solid var(--expim-border);
+  border-radius: 12px;
+  background: var(--expim-surface);
+}
+
+.expim-stat-tile--positive {
+  border-top: 3px solid var(--expim-success);
+}
+
+.expim-stat-tile--negative {
+  border-top: 3px solid var(--expim-danger);
+}
+
+@media (max-width: 1023px) {
+  .app-header .app-header__range-picker {
+    width: 230px;
+  }
+
+  .ant-drawer .ant-drawer-content-wrapper {
+    max-width: 100vw;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-header {
+    align-items: flex-start;
+  }
+
+  .app-header__heading {
+    flex-basis: 100%;
+  }
+
+  .app-header__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .app-header .app-header__range-picker {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .app-header__actions .ant-btn {
+    flex: 1 1 auto;
+  }
+
+  .app-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .expim-drawer .ant-drawer-header {
+    padding: 16px;
+  }
+
+  .expim-drawer .ant-drawer-body {
+    padding: 16px;
+  }
+
+  .expim-modal .ant-modal-content {
+    border-radius: 14px;
+  }
+
+  .expim-form-section-label {
+    font-size: 10px;
   }
 }

@@ -4,7 +4,7 @@ import { Button, DatePicker, Layout, Popconfirm, Space, Spin, Typography } from 
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import 'dayjs/locale/ru';
-import { MenuIcon } from '@/components/icons';
+import { MenuIcon, PlusIcon, ResetIcon } from '@/components/icons';
 import type { Period } from '@/lib/types';
 
 // App Router: initialize Day.js Russian locale in a client module so the
@@ -84,8 +84,9 @@ export function AppHeader({
           )}
         </div>
       </div>
-      <Space wrap>
+      <Space wrap className="app-header__actions">
         <RangePicker
+          className="app-header__range-picker"
           aria-label="Период отчёта"
           format="DD.MM.YYYY"
           value={value}
@@ -94,11 +95,22 @@ export function AppHeader({
           allowClear={false}
           onChange={handleChange}
         />
-        <Button type="primary" onClick={onAddReceipt} disabled={mutateDisabled}>
-          Добавить поступление
-        </Button>
-        <Button type="primary" onClick={onAddSale} disabled={mutateDisabled}>
+        <Button
+          type="primary"
+          className="app-header__action-button"
+          icon={<PlusIcon />}
+          onClick={onAddSale}
+          disabled={mutateDisabled}
+        >
           Добавить продажу
+        </Button>
+        <Button
+          className="app-header__action-button"
+          icon={<PlusIcon />}
+          onClick={onAddReceipt}
+          disabled={mutateDisabled}
+        >
+          Добавить поступление
         </Button>
         <Popconfirm
           title="Сбросить данные к тестовым из ТЗ?"
@@ -109,9 +121,14 @@ export function AppHeader({
         >
           <Button
             danger
+            className="app-header__reset-button"
             disabled={busy}
             icon={
-              resetting && !loading ? <Spin size="small" aria-hidden="true" /> : undefined
+              resetting && !loading ? (
+                <Spin size="small" aria-hidden="true" />
+              ) : (
+                <ResetIcon />
+              )
             }
           >
             Сбросить данные

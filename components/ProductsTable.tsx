@@ -285,22 +285,29 @@ export function ProductsTable({
         )}
       />
       <Drawer
+        className="expim-drawer expim-product-drawer"
         title={selectedProduct ? `Продажи товара «${selectedProduct.name}»` : 'Продажи товара'}
         size={720}
         open={stale ? false : selectedProduct !== null}
         onClose={() => setSelectedProduct(null)}
         destroyOnHidden
       >
-        <Table<SaleItem>
-          className="expim-table"
-          rowKey="id"
-          size="small"
-          columns={productSalesColumns(onOpenSale, drilldownBlocked)}
-          dataSource={productSales}
-          pagination={false}
-          locale={{ emptyText: EMPTY_TEXT }}
-          scroll={{ x: 'max-content' }}
-        />
+        <div className="expim-drawer-body">
+          <p className="expim-drawer-hint">
+            Продажи выбранного товара за период с раскрытием детализации по каждой
+            операции.
+          </p>
+          <Table<SaleItem>
+            className="expim-table expim-drawer-table"
+            rowKey="id"
+            size="small"
+            columns={productSalesColumns(onOpenSale, drilldownBlocked)}
+            dataSource={productSales}
+            pagination={false}
+            locale={{ emptyText: EMPTY_TEXT }}
+            scroll={{ x: 'max-content' }}
+          />
+        </div>
       </Drawer>
     </>
   );

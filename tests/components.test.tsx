@@ -225,6 +225,32 @@ describe('AppHeader locale', () => {
     expect(dayjs.locale()).toBe('ru');
     expect(dayjs('2025-12-01').format('MMMM')).toBe('декабрь');
   });
+
+  it('uses branded header actions and compact period picker', () => {
+    render(
+      <AppHeader
+        period={{ from: '2025-12-01', to: '2025-12-07' }}
+        loading={false}
+        resetting={false}
+        onPeriodChange={() => {}}
+        onAddReceipt={() => {}}
+        onAddSale={() => {}}
+        onReset={() => {}}
+      />,
+    );
+
+    expect(document.querySelector('.app-header__actions')).not.toBeNull();
+    expect(document.querySelector('.app-header__range-picker')).not.toBeNull();
+    const saleButton = screen.getByRole('button', { name: 'Добавить продажу' });
+    expect(saleButton).toHaveClass('ant-btn-primary');
+    expect(saleButton.querySelector('svg')).not.toBeNull();
+    const receiptButton = screen.getByRole('button', { name: 'Добавить поступление' });
+    expect(receiptButton).not.toHaveClass('ant-btn-primary');
+    expect(receiptButton.querySelector('svg')).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Сбросить данные' }).querySelector('svg'),
+    ).not.toBeNull();
+  });
 });
 
 describe('EXPIM brand foundation', () => {
@@ -1052,6 +1078,9 @@ describe('SaleDetailsDrawer', () => {
     expect(screen.getAllByText('01.12.2025').length).toBeGreaterThan(0);
     expect(screen.getAllByText('550,00 ₽').length).toBeGreaterThan(0);
     expect(screen.getAllByText('650,00 ₽').length).toBeGreaterThan(0);
+    expect(document.querySelector('.expim-sale-details-drawer')).not.toBeNull();
+    expect(document.querySelectorAll('.expim-stat-tile').length).toBeGreaterThan(0);
+    expect(document.querySelector('.expim-descriptions')).not.toBeNull();
   });
 });
 
@@ -1172,6 +1201,7 @@ describe('ProductsTable', () => {
     const drawerTitle = screen.getByText('Продажи товара «Товар А»');
     expect(drawerTitle).toBeInTheDocument();
     const drawer = drawerTitle.closest('.ant-drawer') as HTMLElement;
+    expect(document.querySelector('.expim-product-drawer')).not.toBeNull();
     expect(within(drawer).getByText('3 000,00 ₽')).toBeInTheDocument();
     expect(within(drawer).queryByText('2 400,00 ₽')).not.toBeInTheDocument();
 
@@ -2533,6 +2563,32 @@ describe('SaleFormModal reopen reset', () => {
     expect(screen.getByLabelText('Комиссия, ₽')).toHaveValue('0');
     expect(screen.queryByTitle('Товар Б (B)')).not.toBeInTheDocument();
     expect(screen.queryByTitle('Wildberries')).not.toBeInTheDocument();
+  });
+});
+
+describe('Form presentation', () => {
+  it('groups receipt fields into branded sections and shows comma hint', () => {
+    renderReceiptModal();
+
+    expect(screen.getByText('Товар и количество')).toHaveClass('expim-form-section-label');
+    expect(screen.getByText('Документ')).toHaveClass('expim-form-section-label');
+    expect(
+      screen.getByText('Дробную часть можно ввести через запятую: 12,34'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Количество')).toBeInTheDocument();
+    expect(screen.getByLabelText('Цена закупки за единицу, ₽')).toBeInTheDocument();
+  });
+
+  it('groups sale fields into product and expense sections', () => {
+    renderSaleModal();
+
+    expect(screen.getByText('Товар и цена')).toHaveClass('expim-form-section-label');
+    expect(screen.getByText('Расходы')).toHaveClass('expim-form-section-label');
+    expect(
+      screen.getByText('Суммы можно вводить с запятой; пустое поле считается нулём.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Комиссия, ₽')).toBeInTheDocument();
+    expect(screen.getByLabelText('Цена продажи за единицу, ₽')).toBeInTheDocument();
   });
 });
 

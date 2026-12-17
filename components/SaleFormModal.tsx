@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, DatePicker, Form, Input, Modal, Select } from 'antd';
+import { Alert, App, Col, DatePicker, Form, Input, Modal, Row, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
@@ -111,7 +111,15 @@ export function SaleFormModal({
 
   return (
     <Modal
-      title="Добавление продажи"
+      className="expim-modal"
+      title={
+        <span className="expim-modal-title">
+          <span className="expim-modal-title__main">Добавление продажи</span>
+          <span className="expim-modal-title__hint">
+            Товар, цена и расходы по продаже
+          </span>
+        </span>
+      }
       open={open}
       okText="Добавить продажу"
       cancelText="Отмена"
@@ -119,7 +127,7 @@ export function SaleFormModal({
       cancelButtonProps={{ disabled: submitting }}
       mask={{ closable: !submitting }}
       forceRender
-      width={520}
+      width={680}
       onOk={() => form.submit()}
       onCancel={() => {
         if (!submitting) onCancel();
@@ -128,6 +136,7 @@ export function SaleFormModal({
       <Form<SaleFormValues>
         form={form}
         name="sale-form"
+        className="expim-form"
         layout="vertical"
         initialValues={{
           occurred_at: dayjs(defaultDate),
@@ -140,91 +149,126 @@ export function SaleFormModal({
       >
         {error && (
           <Alert
+            className="expim-form-error"
             type="error"
             showIcon
             description={error}
             style={{ marginBottom: 16 }}
           />
         )}
-        <Form.Item
-          label="Дата продажи"
-          name="occurred_at"
-          rules={[{ required: true, message: 'Укажите дату продажи' }]}
-        >
-          <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Площадка"
-          name="marketplace"
-          rules={[{ required: true, message: 'Выберите площадку' }]}
-        >
-          <Select placeholder="Выберите площадку" options={MARKETPLACE_OPTIONS} />
-        </Form.Item>
-        <Form.Item
-          label="Товар"
-          name="product_id"
-          rules={[{ required: true, message: 'Выберите товар' }]}
-        >
-          <Select
-            placeholder="Выберите товар"
-            options={products.map((product) => ({
-              value: product.product_id,
-              label: `${product.name} (${product.internal_sku})`,
-            }))}
-          />
-        </Form.Item>
-        <Form.Item
-          label="Количество"
-          name="quantity"
-          rules={[
-            { required: true, whitespace: true, message: 'Укажите количество' },
-            { validator: quantityValidator },
-          ]}
-        >
-          <Input inputMode="numeric" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Цена продажи за единицу, ₽"
-          name="unit_price_rub"
-          rules={[
-            {
-              required: true,
-              whitespace: true,
-              message: 'Введите цену продажи за единицу',
-            },
-            { validator: moneyValidator(true) },
-          ]}
-        >
-          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Номер продажи"
-          name="sale_number"
-          rules={[{ max: 200, message: 'Не более 200 символов' }]}
-        >
-          <Input maxLength={200} />
-        </Form.Item>
-        <Form.Item
-          label="Комиссия, ₽"
-          name="commission_rub"
-          rules={[{ validator: moneyValidator(false) }]}
-        >
-          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Логистика, ₽"
-          name="logistics_rub"
-          rules={[{ validator: moneyValidator(false) }]}
-        >
-          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Реклама, ₽"
-          name="advertising_rub"
-          rules={[{ validator: moneyValidator(false) }]}
-        >
-          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
-        </Form.Item>
+
+        <div className="expim-form-section">
+          <div className="expim-form-section-label">Товар и цена</div>
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Дата продажи"
+                name="occurred_at"
+                rules={[{ required: true, message: 'Укажите дату продажи' }]}
+              >
+                <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Площадка"
+                name="marketplace"
+                rules={[{ required: true, message: 'Выберите площадку' }]}
+              >
+                <Select placeholder="Выберите площадку" options={MARKETPLACE_OPTIONS} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Товар"
+                name="product_id"
+                rules={[{ required: true, message: 'Выберите товар' }]}
+              >
+                <Select
+                  placeholder="Выберите товар"
+                  options={products.map((product) => ({
+                    value: product.product_id,
+                    label: `${product.name} (${product.internal_sku})`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Количество"
+                name="quantity"
+                rules={[
+                  { required: true, whitespace: true, message: 'Укажите количество' },
+                  { validator: quantityValidator },
+                ]}
+              >
+                <Input inputMode="numeric" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Цена продажи за единицу, ₽"
+                name="unit_price_rub"
+                extra="Дробную часть можно ввести через запятую: 12,34"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: 'Введите цену продажи за единицу',
+                  },
+                  { validator: moneyValidator(true) },
+                ]}
+              >
+                <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Номер продажи"
+                name="sale_number"
+                rules={[{ max: 200, message: 'Не более 200 символов' }]}
+              >
+                <Input maxLength={200} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </div>
+
+        <div className="expim-form-section">
+          <div className="expim-form-section-label">Расходы</div>
+          <div className="expim-form-hint">
+            Суммы можно вводить с запятой; пустое поле считается нулём.
+          </div>
+          <Row gutter={16}>
+            <Col xs={24} md={8}>
+              <Form.Item
+                label="Комиссия, ₽"
+                name="commission_rub"
+                rules={[{ validator: moneyValidator(false) }]}
+              >
+                <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item
+                label="Логистика, ₽"
+                name="logistics_rub"
+                rules={[{ validator: moneyValidator(false) }]}
+              >
+                <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
+              <Form.Item
+                label="Реклама, ₽"
+                name="advertising_rub"
+                rules={[{ validator: moneyValidator(false) }]}
+              >
+                <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </div>
       </Form>
     </Modal>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, App, DatePicker, Form, Input, Modal, Select } from 'antd';
+import { Alert, App, Col, DatePicker, Form, Input, Modal, Row, Select } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import 'dayjs/locale/ru';
@@ -96,7 +96,15 @@ export function ReceiptFormModal({
 
   return (
     <Modal
-      title="Добавление поступления"
+      className="expim-modal"
+      title={
+        <span className="expim-modal-title">
+          <span className="expim-modal-title__main">Добавление поступления</span>
+          <span className="expim-modal-title__hint">
+            Товар, количество и цена закупки
+          </span>
+        </span>
+      }
       open={open}
       okText="Добавить поступление"
       cancelText="Отмена"
@@ -104,7 +112,7 @@ export function ReceiptFormModal({
       cancelButtonProps={{ disabled: submitting }}
       mask={{ closable: !submitting }}
       forceRender
-      width={520}
+      width={640}
       onOk={() => form.submit()}
       onCancel={() => {
         if (!submitting) onCancel();
@@ -113,6 +121,7 @@ export function ReceiptFormModal({
       <Form<ReceiptFormValues>
         form={form}
         name="receipt-form"
+        className="expim-form"
         layout="vertical"
         initialValues={{
           occurred_at: dayjs(defaultDate),
@@ -122,70 +131,96 @@ export function ReceiptFormModal({
       >
         {error && (
           <Alert
+            className="expim-form-error"
             type="error"
             showIcon
             description={error}
             style={{ marginBottom: 16 }}
           />
         )}
-        <Form.Item
-          label="Дата поступления"
-          name="occurred_at"
-          rules={[{ required: true, message: 'Укажите дату поступления' }]}
-        >
-          <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Товар"
-          name="product_id"
-          rules={[{ required: true, message: 'Выберите товар' }]}
-        >
-          <Select
-            placeholder="Выберите товар"
-            options={products.map((product) => ({
-              value: product.product_id,
-              label: `${product.name} (${product.internal_sku})`,
-            }))}
-          />
-        </Form.Item>
-        <Form.Item
-          label="Количество"
-          name="quantity"
-          rules={[
-            { required: true, whitespace: true, message: 'Укажите количество' },
-            { validator: quantityValidator },
-          ]}
-        >
-          <Input inputMode="numeric" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Цена закупки за единицу, ₽"
-          name="unit_cost_rub"
-          rules={[
-            {
-              required: true,
-              whitespace: true,
-              message: 'Введите цену закупки за единицу',
-            },
-            { validator: moneyValidator(true) },
-          ]}
-        >
-          <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
-        </Form.Item>
-        <Form.Item
-          label="Номер поступления"
-          name="receipt_number"
-          rules={[{ max: 200, message: 'Не более 200 символов' }]}
-        >
-          <Input maxLength={200} />
-        </Form.Item>
-        <Form.Item
-          label="Поставщик"
-          name="supplier"
-          rules={[{ max: 200, message: 'Не более 200 символов' }]}
-        >
-          <Input maxLength={200} />
-        </Form.Item>
+
+        <div className="expim-form-section">
+          <div className="expim-form-section-label">Товар и количество</div>
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Дата поступления"
+                name="occurred_at"
+                rules={[{ required: true, message: 'Укажите дату поступления' }]}
+              >
+                <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Товар"
+                name="product_id"
+                rules={[{ required: true, message: 'Выберите товар' }]}
+              >
+                <Select
+                  placeholder="Выберите товар"
+                  options={products.map((product) => ({
+                    value: product.product_id,
+                    label: `${product.name} (${product.internal_sku})`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Количество"
+                name="quantity"
+                rules={[
+                  { required: true, whitespace: true, message: 'Укажите количество' },
+                  { validator: quantityValidator },
+                ]}
+              >
+                <Input inputMode="numeric" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Цена закупки за единицу, ₽"
+                name="unit_cost_rub"
+                extra="Дробную часть можно ввести через запятую: 12,34"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: 'Введите цену закупки за единицу',
+                  },
+                  { validator: moneyValidator(true) },
+                ]}
+              >
+                <Input inputMode="decimal" suffix="₽" style={{ width: '100%' }} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </div>
+
+        <div className="expim-form-section">
+          <div className="expim-form-section-label">Документ</div>
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Номер поступления"
+                name="receipt_number"
+                rules={[{ max: 200, message: 'Не более 200 символов' }]}
+              >
+                <Input maxLength={200} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                label="Поставщик"
+                name="supplier"
+                rules={[{ max: 200, message: 'Не более 200 символов' }]}
+              >
+                <Input maxLength={200} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </div>
       </Form>
     </Modal>
   );
