@@ -1419,6 +1419,69 @@ describe('DashboardClient single loading indicator', () => {
       expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
     });
   });
+
+  it('does not show an expanded sale details spinner alongside the reset button spinner', async () => {
+    const detailsRequest = deferred<Response>();
+    const resetRequest = deferred<Response>();
+    const snapshotRequest = deferred<Response>();
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') return detailsRequest.promise;
+      if (url === '/api/reset' && init?.method === 'POST') return resetRequest.promise;
+      if (url.startsWith('/api/snapshot')) return snapshotRequest.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(document.querySelector('.ant-table-row-expand-icon')!);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить данные' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Да' }));
+
+    const resetButtonDuringPost = screen.getByRole('button', { name: 'Сбросить данные' });
+    expect(resetButtonDuringPost).toBeDisabled();
+    expect(resetButtonDuringPost.querySelector('.ant-spin-spinning')).not.toBeNull();
+    expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).toBeNull();
+    expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      resetRequest.resolve(
+        jsonResponse({
+          status: 'ok',
+          seeded: { products: 2 },
+          period: { from: '2025-12-01', to: '2025-12-07' },
+        }),
+      );
+      await resetRequest.promise;
+    });
+
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
+    });
+    const resetButtonDuringSnapshot = screen.getByRole('button', { name: 'Сбросить данные' });
+    expect(resetButtonDuringSnapshot).toBeDisabled();
+    expect(resetButtonDuringSnapshot.querySelector('.ant-spin-spinning')).toBeNull();
+    expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).toBeNull();
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      snapshotRequest.resolve(jsonResponse(makeSnapshot()));
+      await snapshotRequest.promise;
+    });
+    await act(async () => {
+      detailsRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await detailsRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
+    });
+  });
 });
 
 describe('ReceiptFormModal', () => {

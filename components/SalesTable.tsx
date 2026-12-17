@@ -17,6 +17,7 @@ interface SalesTableProps {
   items: SaleItem[];
   loading?: boolean;
   stale?: boolean;
+  resetting?: boolean;
   onOpenDetails: (saleId: number) => void;
 }
 
@@ -67,6 +68,7 @@ export function SalesTable({
   items,
   loading = false,
   stale = false,
+  resetting = false,
   onOpenDetails,
 }: SalesTableProps) {
   const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
@@ -120,7 +122,7 @@ export function SalesTable({
   };
 
   const handleExpand = (expanded: boolean, record: SaleItem) => {
-    if (stale) return;
+    if (stale || resetting) return;
     setExpandedRowKeys((prev) =>
       expanded ? [...prev, record.id] : prev.filter((key) => key !== record.id),
     );
@@ -130,7 +132,7 @@ export function SalesTable({
   };
 
   const renderExpanded = (record: SaleItem) => {
-    if (stale || loading) return null;
+    if (stale || loading || resetting) return null;
     const entry = detailsCache[record.id];
     const isLoading = detailsLoading[record.id] === true;
     const error = detailsErrors[record.id];
@@ -292,7 +294,7 @@ export function SalesTable({
         <Button
           size="small"
           onClick={() => onOpenDetails(record.id)}
-          disabled={stale}
+          disabled={stale || resetting}
         >
           Детали
         </Button>
@@ -313,7 +315,7 @@ export function SalesTable({
         expandedRowKeys,
         onExpand: handleExpand,
         expandedRowRender: renderExpanded,
-        rowExpandable: () => !stale,
+        rowExpandable: () => !stale && !resetting,
       }}
     />
   );

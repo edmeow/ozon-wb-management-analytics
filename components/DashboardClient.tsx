@@ -342,6 +342,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                                 items={sales.items}
                                 loading={loading}
                                 stale={viewStale}
+                                resetting={resetting}
                                 onOpenDetails={setSaleDetailsId}
                               />
                             ),
