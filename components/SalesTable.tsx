@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Key } from 'react';
 import { Alert, Button, Descriptions, Space, Spin, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -71,21 +71,35 @@ interface DetailsEntry {
 export function SalesTable({ items, loading = false, onOpenDetails }: SalesTableProps) {
   const [expandedRowKeys, setExpandedRowKeys] = useState<readonly Key[]>([]);
   const [detailsCache, setDetailsCache] = useState<Record<number, DetailsEntry>>({});
+  const generationRef = useRef(0);
+  const requestSeqRef = useRef(0);
+  const requestTokensRef = useRef<Record<number, number>>({});
 
   useEffect(() => {
+    generationRef.current += 1;
+    requestSeqRef.current += 1;
+    requestTokensRef.current = {};
     setExpandedRowKeys([]);
     setDetailsCache({});
   }, [items]);
 
   const loadDetails = async (saleId: number) => {
+    const generation = generationRef.current;
+    const requestId = ++requestSeqRef.current;
+    requestTokensRef.current[saleId] = requestId;
+    const isCurrent = () =>
+      generationRef.current === generation && requestTokensRef.current[saleId] === requestId;
+
     setDetailsCache((prev) => ({
       ...prev,
       [saleId]: { ...prev[saleId], loading: true, error: undefined },
     }));
     try {
       const data = await apiFetch<SaleDetailsResponse>(`/api/sales/${saleId}/details`);
+      if (!isCurrent()) return;
       setDetailsCache((prev) => ({ ...prev, [saleId]: { loading: false, data } }));
     } catch (err) {
+      if (!isCurrent()) return;
       setDetailsCache((prev) => ({
         ...prev,
         [saleId]: {

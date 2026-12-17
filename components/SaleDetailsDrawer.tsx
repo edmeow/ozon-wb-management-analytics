@@ -243,7 +243,7 @@ export function SaleDetailsDrawer({ saleId, onClose }: SaleDetailsDrawerProps) {
   return (
     <Drawer
       title="Детализация продажи"
-      width={640}
+      size={640}
       open={saleId !== null}
       onClose={onClose}
       destroyOnHidden

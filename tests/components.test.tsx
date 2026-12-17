@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import dayjs from 'dayjs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppHeader } from '@/components/AppHeader';
+import { DashboardClient } from '@/components/DashboardClient';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
 import { ProductsTable } from '@/components/ProductsTable';
@@ -587,5 +588,283 @@ describe('ProductsTable', () => {
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'Детали' }));
     expect(onOpenSale).toHaveBeenCalledWith(1);
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const saleDetails = (
+  lotId: number,
+  lotDate: string,
+  totalKop: number,
+): SaleDetailsResponse => ({
+  sale: { id: 1, marketplace: 'ozon', sale_number: 'OZ-001', occurred_at: '2025-12-05' },
+  line: {
+    id: 1,
+    product_id: 1,
+    product_name: 'Товар А',
+    quantity: 2,
+    unit_price_kop: 150000,
+    revenue_kop: 300000,
+  },
+  allocations: [
+    {
+      id: 1,
+      stock_lot_id: lotId,
+      lot_date: lotDate,
+      quantity: 2,
+      unit_cost_kop: totalKop / 2,
+      cost_kop: totalKop,
+    },
+  ],
+  expenses: {
+    commission_kop: totalKop,
+    logistics_kop: 0,
+    advertising_kop: 0,
+    total_kop: totalKop,
+  },
+  totals: { cost_kop: totalKop, profit_kop: 65000, margin_pct: 21.67 },
+});
+
+describe('SalesTable stale requests', () => {
+  it('ignores details resolved for an older items generation', async () => {
+    const oldRequest = deferred<Response>();
+    const freshRequest = deferred<Response>();
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => oldRequest.promise)
+      .mockImplementationOnce(() => freshRequest.promise);
+
+    const { container, rerender } = render(
+      <SalesTable items={[sales[0]]} onOpenDetails={() => {}} />,
+    );
+    fireEvent.click(container.querySelector('.ant-table-row-expand-icon')!);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    rerender(<SalesTable items={[{ ...sales[0] }]} onOpenDetails={() => {}} />);
+
+    await act(async () => {
+      oldRequest.resolve(jsonResponse(saleDetails(99, '2025-11-11', 11100)));
+      await oldRequest.promise;
+    });
+
+    expect(screen.queryByText('11.11.2025')).not.toBeInTheDocument();
+    expect(screen.queryByText('111,00 ₽')).not.toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('.ant-table-row-expand-icon')!);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      freshRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await freshRequest.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+    expect(screen.getByText('01.12.2025')).toBeInTheDocument();
+    expect(screen.queryByText('11.11.2025')).not.toBeInTheDocument();
+  });
+
+  it('ignores an error from an older items generation', async () => {
+    const oldRequest = deferred<Response>();
+    const freshRequest = deferred<Response>();
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => oldRequest.promise)
+      .mockImplementationOnce(() => freshRequest.promise);
+
+    const { container, rerender } = render(
+      <SalesTable items={[sales[0]]} onOpenDetails={() => {}} />,
+    );
+    fireEvent.click(container.querySelector('.ant-table-row-expand-icon')!);
+
+    rerender(<SalesTable items={[{ ...sales[0] }]} onOpenDetails={() => {}} />);
+
+    await act(async () => {
+      oldRequest.resolve(
+        jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Старая ошибка' } }, 500),
+      );
+      await oldRequest.promise;
+    });
+
+    expect(screen.queryByText('Старая ошибка')).not.toBeInTheDocument();
+
+    fireEvent.click(container.querySelector('.ant-table-row-expand-icon')!);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      freshRequest.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await freshRequest.promise;
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Комиссия')).toBeInTheDocument();
+    });
+  });
+});
+
+const initialData = {
+  dashboard,
+  products: { period: dashboard.period, items: products },
+  marketplaces: { period: dashboard.period, items: marketplaces },
+  receipts: { items: [] },
+  sales: { items: sales },
+  stock: stockData,
+};
+
+const refreshedPeriod = { from: '2025-12-02', to: '2025-12-07' };
+
+function mockDashboardFetch(stockHandler: () => Promise<Response>) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = String(input);
+    if (url.startsWith('/api/stock')) return stockHandler();
+    if (url.startsWith('/api/dashboard')) {
+      return Promise.resolve(jsonResponse({ ...dashboard, period: refreshedPeriod }));
+    }
+    if (url.startsWith('/api/products')) {
+      return Promise.resolve(jsonResponse({ period: refreshedPeriod, items: products }));
+    }
+    if (url.startsWith('/api/marketplaces')) {
+      return Promise.resolve(jsonResponse({ period: refreshedPeriod, items: marketplaces }));
+    }
+    if (url.startsWith('/api/receipts')) return Promise.resolve(jsonResponse({ items: [] }));
+    if (url.startsWith('/api/sales')) return Promise.resolve(jsonResponse({ items: sales }));
+    return Promise.resolve(
+      jsonResponse({ error: { code: 'NOT_FOUND', message: 'Не найдено' } }, 404),
+    );
+  });
+}
+
+function clickPickerDay(day: number) {
+  const cells = Array.from(
+    document.querySelectorAll('.ant-picker-panel')[0].querySelectorAll('.ant-picker-cell-in-view'),
+  );
+  const cell = cells.find((node) => node.textContent === String(day));
+  expect(cell).toBeDefined();
+  fireEvent.click(cell!);
+}
+
+function changePeriod(fromDay: number, toDay: number) {
+  const range = document.querySelector<HTMLElement>('.app-header .ant-picker-range')!;
+  fireEvent.mouseDown(range);
+  fireEvent.click(range);
+  clickPickerDay(fromDay);
+  clickPickerDay(toDay);
+}
+
+describe('DashboardClient stock requests', () => {
+  it('ignores a stale standalone stock lookup after a period refresh', async () => {
+    const staleStock = deferred<Response>();
+    let stockCalls = 0;
+    const freshStock: StockResponse = {
+      ...stockData,
+      totals: { quantity_remaining: 4, value_kop: 280000 },
+    };
+    const fetchSpy = mockDashboardFetch(() => {
+      stockCalls += 1;
+      if (stockCalls === 1) return staleStock.promise;
+      return Promise.resolve(jsonResponse(freshStock));
+    });
+
+    render(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith('/api/stock?date=2025-12-07', expect.anything());
+    });
+
+    changePeriod(2, 7);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/dashboard?from=2025-12-02&to=2025-12-07',
+        expect.anything(),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
+    });
+
+    await act(async () => {
+      staleStock.resolve(
+        jsonResponse({ ...stockData, totals: { quantity_remaining: 99, value_kop: 99900 } }),
+      );
+      await staleStock.promise;
+    });
+
+    expect(screen.queryByText('999,00 ₽')).not.toBeInTheDocument();
+    expect(screen.queryByText('99 шт')).not.toBeInTheDocument();
+    expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
+  });
+
+  it('ignores a stale standalone stock error after a period refresh', async () => {
+    const staleStock = deferred<Response>();
+    let stockCalls = 0;
+    const fetchSpy = mockDashboardFetch(() => {
+      stockCalls += 1;
+      if (stockCalls === 1) return staleStock.promise;
+      return Promise.resolve(jsonResponse(stockData));
+    });
+
+    render(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+    fireEvent.click(screen.getByRole('button', { name: 'На дату' }));
+
+    changePeriod(2, 7);
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/dashboard?from=2025-12-02&to=2025-12-07',
+        expect.anything(),
+      );
+    });
+    await waitFor(() => {
+      expect(stockCalls).toBe(2);
+    });
+
+    await act(async () => {
+      staleStock.resolve(
+        jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Старая ошибка остатков' } }, 500),
+      );
+      await staleStock.promise;
+    });
+
+    expect(screen.queryByText('Старая ошибка остатков')).not.toBeInTheDocument();
+    expect(screen.queryByText('Не удалось загрузить остатки')).not.toBeInTheDocument();
+  });
+
+  it('resets the stock date picker to the applied date after a period refresh', async () => {
+    mockDashboardFetch(() => Promise.resolve(jsonResponse(stockData)));
+
+    render(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Остатки' }));
+
+    const picker = screen.getByLabelText('Дата остатков') as HTMLInputElement;
+    expect(picker.value).toBe('07.12.2025');
+
+    const stockPicker = picker.closest('.ant-picker') as HTMLElement;
+    fireEvent.mouseDown(stockPicker);
+    fireEvent.click(stockPicker);
+    clickPickerDay(5);
+    expect(picker.value).toBe('05.12.2025');
+
+    changePeriod(2, 7);
+
+    await waitFor(() => {
+      expect(picker!.value).toBe('07.12.2025');
+    });
   });
 });

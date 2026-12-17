@@ -252,7 +252,7 @@ export function ProductsTable({
       />
       <Drawer
         title={selectedProduct ? `Продажи товара «${selectedProduct.name}»` : 'Продажи товара'}
-        width={720}
+        size={720}
         open={selectedProduct !== null}
         onClose={() => setSelectedProduct(null)}
         destroyOnHidden

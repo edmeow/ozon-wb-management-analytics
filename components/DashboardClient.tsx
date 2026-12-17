@@ -82,6 +82,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     to: initialData.dashboard.period.to,
     stockDate: initialStockDate,
   });
+  const refreshSeqRef = useRef(0);
+  const stockSeqRef = useRef(0);
 
   useEffect(() => {
     setStockDateInput(stockDate ? dayjs(stockDate) : null);
@@ -93,10 +95,16 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
     stockDateArg?: string | null,
   ) => {
     const nextStockDate = stockDateArg ?? to ?? null;
+    const refreshSeq = ++refreshSeqRef.current;
+    // Any pending standalone stock lookup belongs to an older view of the data.
+    stockSeqRef.current += 1;
+    setStockLoading(false);
     lastRequest.current = { from: from ?? null, to: to ?? null, stockDate: nextStockDate };
     setLoading(true);
     setError(null);
     setStockError(null);
+
+    const isCurrent = () => refreshSeqRef.current === refreshSeq;
 
     try {
       const query = buildQuery(from, to);
@@ -116,6 +124,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
         apiFetch<SalesResponse>(`/api/sales${query}`),
         apiFetch<StockResponse>(`/api/stock${stockQuery}`),
       ]);
+      if (!isCurrent()) return;
+      const appliedStockDate = nextStock.date ?? nextStockDate;
       setDashboard(nextDashboard);
       setProducts(nextProducts);
       setMarketplaces(nextMarketplaces);
@@ -123,11 +133,14 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       setSales(nextSales);
       setStock(nextStock);
       setPeriod(nextDashboard.period);
-      setStockDate(nextStock.date ?? nextStockDate);
+      setStockDate(appliedStockDate);
+      // Reset the picker explicitly even when the applied date is unchanged.
+      setStockDateInput(appliedStockDate ? dayjs(appliedStockDate) : null);
     } catch (err) {
+      if (!isCurrent()) return;
       setError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
@@ -146,16 +159,24 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
   const handleApplyStockDate = async () => {
     if (!stockDateInput) return;
     const date = stockDateInput.format('YYYY-MM-DD');
+    const refreshSeq = refreshSeqRef.current;
+    const stockSeq = ++stockSeqRef.current;
+    const isCurrent = () =>
+      stockSeqRef.current === stockSeq && refreshSeqRef.current === refreshSeq;
     setStockLoading(true);
     setStockError(null);
     try {
       const nextStock = await apiFetch<StockResponse>(`/api/stock${buildStockQuery(date)}`);
+      if (!isCurrent()) return;
+      const appliedStockDate = nextStock.date ?? date;
       setStock(nextStock);
-      setStockDate(nextStock.date ?? date);
+      setStockDate(appliedStockDate);
+      setStockDateInput(dayjs(appliedStockDate));
     } catch (err) {
+      if (!isCurrent()) return;
       setStockError(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
     } finally {
-      setStockLoading(false);
+      if (isCurrent()) setStockLoading(false);
     }
   };
 
