@@ -9,10 +9,16 @@ interface OverviewTabProps {
   marketplaces: MarketplaceReportItem[];
 }
 
-const REVENUE_COLOR = '#1677ff';
-const PROFIT_COLOR = '#52c41a';
-const LOSS_COLOR = '#cf1322';
-const SERIES_COLORS = ['#1677ff', '#722ed1', '#13c2c2', '#fa8c16'];
+const REVENUE_COLOR = '#F15A24';
+const PROFIT_COLOR = '#1E9E62';
+const LOSS_COLOR = '#D14343';
+const PROFIT_TEXT_COLOR = '#157A4A';
+const LOSS_TEXT_COLOR = '#B42318';
+const SERIES_COLORS = ['#F15A24', '#17171C', '#B83A0C', '#1E9E62'];
+const AXIS_COLOR = '#E8E3DC';
+const GRID_COLOR = '#F0ECE6';
+const LABEL_COLOR = '#736D65';
+const VALUE_COLOR = '#1F1D1A';
 
 function truncate(text: string, max = 14): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -50,7 +56,7 @@ function ProductsChart({ products }: { products: ProductReportItem[] }) {
         x2={width - padding.right}
         y1={zeroY}
         y2={zeroY}
-        stroke="#d9d9d9"
+        stroke={AXIS_COLOR}
         strokeWidth={1}
       />
       {[0.5, 1].map((frac) => (
@@ -60,7 +66,7 @@ function ProductsChart({ products }: { products: ProductReportItem[] }) {
           x2={width - padding.right}
           y1={zeroY - maxPos * frac * scale}
           y2={zeroY - maxPos * frac * scale}
-          stroke="#f0f0f0"
+          stroke={GRID_COLOR}
           strokeWidth={1}
         />
       ))}
@@ -101,7 +107,7 @@ function ProductsChart({ products }: { products: ProductReportItem[] }) {
               y={height - padding.bottom + 18}
               textAnchor="middle"
               fontSize={12}
-              fill="#595959"
+              fill={LABEL_COLOR}
             >
               {truncate(product.name)}
             </text>
@@ -122,15 +128,7 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
   const hasRevenue = totalRevenue > 0;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 24,
-        minHeight: 220,
-      }}
-    >
+    <div className="expim-marketplaces-chart">
       {hasRevenue ? (
         <svg
           role="img"
@@ -139,7 +137,7 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
           style={{ width: 160, height: 160, flex: '0 0 auto' }}
         >
           <g transform="rotate(-90 80 80)">
-            <circle cx={80} cy={80} r={radius} fill="none" stroke="#f0f0f0" strokeWidth={strokeWidth} />
+            <circle cx={80} cy={80} r={radius} fill="none" stroke={GRID_COLOR} strokeWidth={strokeWidth} />
             {marketplaces.map((item, index) => {
               const fraction = item.revenue_kop / totalRevenue;
               const length = fraction * circumference;
@@ -162,65 +160,41 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
               );
             })}
           </g>
-          <text x={80} y={76} textAnchor="middle" fontSize={11} fill="#8c8c8c">
+          <text x={80} y={76} textAnchor="middle" fontSize={11} fill={LABEL_COLOR}>
             Выручка
           </text>
-          <text x={80} y={94} textAnchor="middle" fontSize={12} fill="#1f1f1f">
+          <text x={80} y={94} textAnchor="middle" fontSize={12} fill={VALUE_COLOR}>
             {formatRub(totalRevenue)}
           </text>
         </svg>
       ) : (
-        <div
-          role="status"
-          style={{
-            flex: '0 0 auto',
-            maxWidth: 200,
-            fontSize: 13,
-            color: '#8c8c8c',
-          }}
-        >
+        <div role="status" className="expim-chart-unavailable">
           Доля выручки недоступна: выручка за период равна 0
         </div>
       )}
-      <div style={{ flex: '1 1 200px', minWidth: 180 }}>
-        <div style={{ fontSize: 12, color: '#595959', marginBottom: 4 }}>
-          Доля выручки
-        </div>
+      <div className="expim-marketplaces-legend">
+        <div className="expim-chart-subtitle">Доля выручки</div>
         {marketplaces.map((item, index) => {
           const share = hasRevenue ? (item.revenue_kop / totalRevenue) * 100 : null;
           const label = item.marketplace === 'ozon' ? 'Ozon' : 'Wildberries';
           const color = SERIES_COLORS[index % SERIES_COLORS.length];
+          const profitColor = item.profit_kop >= 0 ? PROFIT_TEXT_COLOR : LOSS_TEXT_COLOR;
           return (
-            <div
-              key={item.marketplace}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                padding: '8px 0',
-                borderBottom: '1px solid #f0f0f0',
-              }}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div key={item.marketplace} className="expim-marketplaces-legend__row">
+              <span className="expim-marketplaces-legend__name">
                 <span
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: 2,
-                    background: color,
-                    display: 'inline-block',
-                  }}
+                  className="expim-marketplaces-legend__swatch"
+                  style={{ background: color }}
                 />
                 <span>{label}</span>
               </span>
-              <span style={{ textAlign: 'right' }}>
+              <span className="expim-marketplaces-legend__values">
                 <div>
                   {share === null
                     ? formatRub(item.revenue_kop)
                     : `${formatRub(item.revenue_kop)} · ${share.toFixed(1).replace('.', ',')}%`}
                 </div>
-                <div style={{ fontSize: 12, color: item.profit_kop >= 0 ? '#3f8600' : '#cf1322' }}>
+                <div style={{ fontSize: 12, color: profitColor }}>
                   {`Прибыль: ${formatRub(item.profit_kop)}`}
                 </div>
               </span>
@@ -228,10 +202,8 @@ function MarketplacesChart({ marketplaces }: { marketplaces: MarketplaceReportIt
           );
         })}
       </div>
-      <div style={{ flex: '1 1 100%', minWidth: 0 }}>
-        <div style={{ fontSize: 12, color: '#595959', marginBottom: 4 }}>
-          Прибыль по площадкам
-        </div>
+      <div className="expim-marketplaces-profit">
+        <div className="expim-chart-subtitle">Прибыль по площадкам</div>
         <MarketplaceProfitChart marketplaces={marketplaces} />
       </div>
     </div>
@@ -281,7 +253,7 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
         x2={zeroX}
         y1={paddingTop}
         y2={height - paddingBottom}
-        stroke="#d9d9d9"
+        stroke={AXIS_COLOR}
         strokeWidth={1}
       />
       {marketplaces.map((item, index) => {
@@ -291,6 +263,7 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
         const barLength = Math.abs(item.profit_kop) * scale;
         const barX = isPositive ? zeroX : zeroX - barLength;
         const fill = isPositive ? PROFIT_COLOR : LOSS_COLOR;
+        const textFill = isPositive ? PROFIT_TEXT_COLOR : LOSS_TEXT_COLOR;
         const label = MarketplaceLabel(item.marketplace);
 
         return (
@@ -299,7 +272,7 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
               x={0}
               y={rowY + rowHeight / 2 + 4}
               fontSize={12}
-              fill="#595959"
+              fill={LABEL_COLOR}
             >
               {label}
             </text>
@@ -319,7 +292,7 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
               x={valueX}
               y={rowY + rowHeight / 2 + 4}
               fontSize={12}
-              fill={fill}
+              fill={textFill}
             >
               {formatRub(item.profit_kop)}
             </text>
@@ -332,13 +305,19 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
 
 function Legend() {
   return (
-    <div style={{ display: 'flex', gap: 16, fontSize: 12, color: '#595959', marginBottom: 8 }}>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ width: 10, height: 10, background: REVENUE_COLOR, display: 'inline-block' }} />
+    <div className="expim-chart-legend">
+      <span className="expim-chart-legend__item">
+        <span
+          className="expim-chart-legend__swatch"
+          style={{ background: REVENUE_COLOR }}
+        />
         Выручка
       </span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ width: 10, height: 10, background: PROFIT_COLOR, display: 'inline-block' }} />
+      <span className="expim-chart-legend__item">
+        <span
+          className="expim-chart-legend__swatch"
+          style={{ background: PROFIT_COLOR }}
+        />
         Прибыль
       </span>
     </div>
@@ -348,7 +327,7 @@ function Legend() {
 export function OverviewTab({ products, marketplaces }: OverviewTabProps) {
   if (marketplaces.length === 0) {
     return (
-      <Card>
+      <Card className="expim-chart-card">
         <Empty description="Нет данных за выбранный период" />
       </Card>
     );
@@ -357,13 +336,19 @@ export function OverviewTab({ products, marketplaces }: OverviewTabProps) {
   return (
     <Row gutter={[16, 16]}>
       <Col xs={24} xl={12}>
-        <Card title="Выручка и прибыль по товарам">
+        <Card
+          className="expim-chart-card"
+          title="Выручка и прибыль по товарам"
+        >
           <Legend />
           <ProductsChart products={products} />
         </Card>
       </Col>
       <Col xs={24} xl={12}>
-        <Card title="Выручка и прибыль по маркетплейсам">
+        <Card
+          className="expim-chart-card"
+          title="Выручка и прибыль по маркетплейсам"
+        >
           <MarketplacesChart marketplaces={marketplaces} />
         </Card>
       </Col>

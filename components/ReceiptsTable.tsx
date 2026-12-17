@@ -78,6 +78,7 @@ export function ReceiptsTable({
 
   return (
     <Table<ReceiptItem>
+      className="expim-table"
       key={loading ? 'loading' : 'idle'}
       rowKey={(item) => `${item.id}-${item.lot_id}`}
       columns={applySortOrders(columns)}

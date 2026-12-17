@@ -31,9 +31,9 @@ interface SalesTableProps {
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
 
-const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = {
-  ozon: { label: 'Ozon', color: 'blue' },
-  wb: { label: 'Wildberries', color: 'purple' },
+const MARKETPLACE_META: Record<Marketplace, { label: string; className: string }> = {
+  ozon: { label: 'Ozon', className: 'expim-tag expim-tag--ozon' },
+  wb: { label: 'Wildberries', className: 'expim-tag expim-tag--wb' },
 };
 
 const allocationColumns: ColumnsType<SaleDetailsAllocation> = [
@@ -268,6 +268,7 @@ export function SalesTable({
     return (
       <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
         <Table<SaleDetailsAllocation>
+          className="expim-table"
           size="small"
           rowKey="id"
           columns={allocationColumns}
@@ -323,7 +324,7 @@ export function SalesTable({
       sorter: (a, b) => a.marketplace.localeCompare(b.marketplace),
       render: (value: Marketplace) => {
         const meta = MARKETPLACE_META[value];
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        return <Tag className={meta.className}>{meta.label}</Tag>;
       },
     },
     {
@@ -414,6 +415,7 @@ export function SalesTable({
 
   return (
     <Table<SaleItem>
+      className="expim-table"
       key={loading ? 'loading' : 'idle'}
       rowKey="id"
       columns={applySortOrders(columns)}

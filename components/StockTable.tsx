@@ -73,7 +73,7 @@ export function StockTable({
         <span>
           {value} шт
           {value === 0 && (
-            <Tag color="default" style={{ marginLeft: 8 }}>
+            <Tag className="expim-tag expim-tag--muted" style={{ marginLeft: 8 }}>
               израсходована
             </Tag>
           )}
@@ -111,6 +111,7 @@ export function StockTable({
 
   return (
     <Table<StockItem>
+      className="expim-table"
       key={resetting ? (loading ? 'reset-loading' : 'reset') : 'table'}
       rowKey={(item) => `${item.lot_id}`}
       columns={applySortOrders(columns)}

@@ -19,9 +19,9 @@ interface ProductsTableProps {
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
 
-const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = {
-  ozon: { label: 'Ozon', color: 'blue' },
-  wb: { label: 'Wildberries', color: 'purple' },
+const MARKETPLACE_META: Record<Marketplace, { label: string; className: string }> = {
+  ozon: { label: 'Ozon', className: 'expim-tag expim-tag--ozon' },
+  wb: { label: 'Wildberries', className: 'expim-tag expim-tag--wb' },
 };
 
 const marginComparator = (a: ProductReportItem, b: ProductReportItem) =>
@@ -43,7 +43,7 @@ const productSalesColumns = (
     key: 'marketplace',
     render: (value: Marketplace) => {
       const meta = MARKETPLACE_META[value];
-      return <Tag color={meta.color}>{meta.label}</Tag>;
+      return <Tag className={meta.className}>{meta.label}</Tag>;
     },
   },
   {
@@ -252,6 +252,7 @@ export function ProductsTable({
   return (
     <>
       <Table<ProductReportItem>
+        className="expim-table"
         key={loading ? 'loading' : 'idle'}
         rowKey="product_id"
         columns={applySortOrders(columns)}
@@ -291,6 +292,7 @@ export function ProductsTable({
         destroyOnHidden
       >
         <Table<SaleItem>
+          className="expim-table"
           rowKey="id"
           size="small"
           columns={productSalesColumns(onOpenSale, drilldownBlocked)}

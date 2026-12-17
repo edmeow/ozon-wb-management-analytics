@@ -381,7 +381,7 @@ describe('AppShell routes and persistence', () => {
       within(header).getByText('Сводка по бизнесу за выбранный период'),
     ).toBeInTheDocument();
     expect(document.querySelector('.app-sidebar__link--active')).toHaveTextContent('Обзор');
-    expect(document.querySelectorAll('.ant-statistic').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.expim-kpi-card').length).toBeGreaterThan(0);
     expect(screen.getByText('© 2026 EXPIM')).toBeInTheDocument();
 
     changePeriod(2, 7);
@@ -401,7 +401,7 @@ describe('AppShell routes and persistence', () => {
     expect(
       within(header).queryByText('Сводка по бизнесу за выбранный период'),
     ).not.toBeInTheDocument();
-    expect(document.querySelectorAll('.ant-statistic')).toHaveLength(0);
+    expect(document.querySelectorAll('.expim-kpi-card')).toHaveLength(0);
     expect(screen.getByText('Товар А')).toBeInTheDocument();
     expect(rangeInputs()[0].value).toBe('02.12.2025');
     expect(rangeInputs()[1].value).toBe('07.12.2025');
@@ -673,6 +673,77 @@ describe('AppShell routes and persistence', () => {
   });
 });
 
+describe('OverviewPage index', () => {
+  it('renders the EXPIM hero, quick links, KPI cards and charts', () => {
+    renderDashboard(initialData, '/');
+
+    const hero = document.querySelector('.overview-hero') as HTMLElement;
+    expect(hero).not.toBeNull();
+    expect(within(hero).getByText('Центр управления продажами')).toBeInTheDocument();
+    expect(within(hero).getByRole('img', { name: 'EXPIM' })).toBeInTheDocument();
+    expect(hero.querySelector('img[src="/expim-mark.svg"]')).not.toBeNull();
+    expect(within(hero).getAllByText(/Ozon и Wildberries/).length).toBeGreaterThan(0);
+
+    const quickLinks = document.querySelector('.overview-quick-links') as HTMLElement;
+    expect(quickLinks).not.toBeNull();
+    const hrefs = within(quickLinks)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(['/products', '/marketplaces', '/operations', '/stock']);
+
+    expect(document.querySelectorAll('.expim-kpi-card')).toHaveLength(6);
+    expect(screen.getAllByText('Выручка').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('6 900,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: 'Выручка и прибыль по товарам' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Доля выручки по маркетплейсам' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Прибыль по маркетплейсам' })).toBeInTheDocument();
+  });
+
+  it('keeps the zero-revenue loss state on the overview page', () => {
+    const zeroProduct: ProductReportItem = {
+      ...products[0],
+      quantity_sold: 1,
+      revenue_kop: 0,
+      cost_kop: 60000,
+      expenses_kop: 0,
+      profit_kop: -60000,
+      margin_pct: null,
+    };
+    const zeroMarketplace: MarketplaceReportItem = {
+      marketplace: 'ozon',
+      revenue_kop: 0,
+      cost_kop: 60000,
+      expenses_kop: 0,
+      profit_kop: -60000,
+      margin_pct: null,
+    };
+    const zeroInitial: InitialDashboardData = {
+      ...initialData,
+      dashboard: {
+        ...dashboard,
+        revenue_kop: 0,
+        cost_kop: 60000,
+        expenses_kop: 0,
+        profit_kop: -60000,
+        margin_pct: null,
+      },
+      products: { period: dashboard.period, items: [zeroProduct] },
+      marketplaces: { period: dashboard.period, items: [zeroMarketplace] },
+    };
+
+    renderDashboard(zeroInitial, '/');
+
+    expect(
+      screen.getByText('Доля выручки недоступна: выручка за период равна 0'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('-600,00 ₽').length).toBeGreaterThan(0);
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(document.querySelectorAll('.expim-kpi-card')).toHaveLength(6);
+  });
+});
+
 describe('OverviewTab', () => {
   it('plots signed profit bars alongside the marketplace revenue donut', () => {
     render(<OverviewTab products={products} marketplaces={marketplaces} />);
@@ -683,7 +754,7 @@ describe('OverviewTab', () => {
     const chart = screen.getByTestId('marketplace-profit-chart');
     const bars = within(chart).getAllByTestId('marketplace-profit-bar');
     expect(bars).toHaveLength(2);
-    expect(bars.every((bar) => bar.getAttribute('fill') === '#52c41a')).toBe(true);
+    expect(bars.every((bar) => bar.getAttribute('fill') === '#1E9E62')).toBe(true);
     expect(within(chart).getByText('1 410,00 ₽')).toBeInTheDocument();
     expect(within(chart).getByText('200,00 ₽')).toBeInTheDocument();
   });
@@ -787,8 +858,8 @@ describe('OverviewTab', () => {
 
     const chart = screen.getByTestId('marketplace-profit-chart');
     const bars = within(chart).getAllByTestId('marketplace-profit-bar');
-    expect(bars[0]).toHaveAttribute('fill', '#cf1322');
-    expect(bars[1]).toHaveAttribute('fill', '#52c41a');
+    expect(bars[0]).toHaveAttribute('fill', '#D14343');
+    expect(bars[1]).toHaveAttribute('fill', '#1E9E62');
     expect(within(chart).getByText('-200,00 ₽')).toBeInTheDocument();
   });
 
@@ -848,7 +919,7 @@ describe('OverviewTab', () => {
     const chart = screen.getByTestId('marketplace-profit-chart');
     const bars = within(chart).getAllByTestId('marketplace-profit-bar');
     expect(bars).toHaveLength(1);
-    expect(bars[0]).toHaveAttribute('fill', '#cf1322');
+    expect(bars[0]).toHaveAttribute('fill', '#D14343');
     expect(Number(bars[0].getAttribute('width'))).toBeGreaterThan(0);
     expect(bars[0].getAttribute('x')).not.toBe('NaN');
     expect(within(chart).getByText('-600,00 ₽')).toBeInTheDocument();

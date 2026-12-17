@@ -14,9 +14,9 @@ interface MarketplacesTableProps {
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
 
-const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = {
-  ozon: { label: 'Ozon', color: 'blue' },
-  wb: { label: 'Wildberries', color: 'purple' },
+const MARKETPLACE_META: Record<Marketplace, { label: string; className: string }> = {
+  ozon: { label: 'Ozon', className: 'expim-tag expim-tag--ozon' },
+  wb: { label: 'Wildberries', className: 'expim-tag expim-tag--wb' },
 };
 
 const marginComparator = (a: MarketplaceReportItem, b: MarketplaceReportItem) =>
@@ -34,7 +34,7 @@ export function MarketplacesTable({
       key: 'marketplace',
       render: (value: Marketplace) => {
         const meta = MARKETPLACE_META[value];
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        return <Tag className={meta.className}>{meta.label}</Tag>;
       },
     },
     {
@@ -101,6 +101,7 @@ export function MarketplacesTable({
 
   return (
     <Table<MarketplaceReportItem>
+      className="expim-table"
       key={loading ? 'loading' : 'idle'}
       rowKey="marketplace"
       columns={applySortOrders(columns)}
