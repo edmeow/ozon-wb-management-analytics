@@ -155,6 +155,35 @@ function embedDocxImages(docxPath) {
   }
 }
 
+function verifyDocxImages(docxPath, expectedImages) {
+  const docxLabel = path.basename(docxPath);
+  if (expectedImages > 0) {
+    const entries = run('unzip', ['-Z1', docxPath], { label: `unzip -Z1 (${docxLabel})` })
+      .stdout.split(/\r?\n/)
+      .filter(Boolean);
+    const mediaEntries = entries.filter(
+      (entry) => entry.startsWith('word/media/') && !entry.endsWith('/'),
+    );
+    if (mediaEntries.length < expectedImages) {
+      throw new Error(
+        `DOCX (${docxLabel}): в архиве найдено ${mediaEntries.length} файлов word/media/, ожидалось не менее ${expectedImages}`,
+      );
+    }
+  }
+
+  const rels = run('unzip', ['-p', docxPath, 'word/_rels/document.xml.rels'], {
+    label: `unzip -p (${docxLabel})`,
+  }).stdout;
+  const externalImages = (rels.match(/<Relationship\b[^>]*\/>/g) || []).filter(
+    (tag) => /Type="[^"]*\/image"/.test(tag) && /TargetMode="External"/.test(tag),
+  );
+  if (externalImages.length > 0) {
+    throw new Error(
+      `DOCX (${docxLabel}): осталось ${externalImages.length} внешних image-ссылок (TargetMode="External")`,
+    );
+  }
+}
+
 function escapeHtml(value) {
   return String(value)
     .replaceAll('&', '&amp;')
@@ -391,6 +420,12 @@ function exportDoc(doc) {
   assertFile(docxPath, `LibreOffice DOCX (${doc.name})`);
   const embeddedImages = embedDocxImages(docxPath);
   console.log(`[${doc.name}] встроено изображений в DOCX: ${embeddedImages}`);
+  if (diagramIndex > 0 && embeddedImages !== diagramIndex) {
+    throw new Error(
+      `[${doc.name}] DOCX: встроено изображений ${embeddedImages}, ожидалось ${diagramIndex} (проверьте импорт <img> LibreOffice)`,
+    );
+  }
+  verifyDocxImages(docxPath, diagramIndex);
   assertFile(docxPath, `LibreOffice DOCX (${doc.name})`);
 
   return {
