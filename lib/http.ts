@@ -34,6 +34,21 @@ export function errorResponse(
   return jsonResponse({ error }, status);
 }
 
+export function queryToObject(
+  searchParams: URLSearchParams,
+): Record<string, string> {
+  const query: Record<string, string> = {};
+  for (const [key, value] of searchParams.entries()) {
+    if (Object.prototype.hasOwnProperty.call(query, key)) {
+      throw new ValidationError([
+        { path: key, message: 'Параметр не должен повторяться' },
+      ]);
+    }
+    query[key] = value;
+  }
+  return query;
+}
+
 export async function parseJsonBody<T>(
   request: Request,
   schema: { parse(data: unknown): T },

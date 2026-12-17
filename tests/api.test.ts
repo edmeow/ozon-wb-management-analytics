@@ -483,6 +483,33 @@ describe('GET /api/sales/:id/details', () => {
       expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
     },
   );
+
+  it('rejects any query string on details for an existing sale', async () => {
+    const res = await saleDetailsRoute.GET(
+      get('/api/sales/1/details?extra=1'),
+      { params: Promise.resolve({ id: '1' }) },
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(Array.isArray(body.error.details)).toBe(true);
+    expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('rejects repeated query keys on details', async () => {
+    const res = await saleDetailsRoute.GET(
+      get('/api/sales/1/details?extra=1&extra=2'),
+      { params: Promise.resolve({ id: '1' }) },
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'extra' }),
+      ]),
+    );
+  });
 });
 
 describe('query and path validation', () => {
@@ -563,6 +590,45 @@ describe('query and path validation', () => {
       expect((body.error.details as unknown[]).length).toBeGreaterThan(0);
     },
   );
+
+  it.each(endpoints)(
+    '$name rejects repeated query keys with 400 VALIDATION_ERROR',
+    async ({ handler, path }) => {
+      const res = await handler(
+        get(
+          `${path}?from=2025-12-01&from=2025-13-01&to=2025-12-07`,
+        ),
+      );
+      expect(res.status).toBe(400);
+      const body = await json<ApiErrorBody>(res);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(body.error.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: 'from',
+            message: 'Параметр не должен повторяться',
+          }),
+        ]),
+      );
+    },
+  );
+
+  it('stock rejects repeated query keys even when one value is valid', async () => {
+    const res = await stockRoute.GET(
+      get('/api/stock?date=2025-13-01&date=2025-12-07'),
+    );
+    expect(res.status).toBe(400);
+    const body = await json<ApiErrorBody>(res);
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'date',
+          message: 'Параметр не должен повторяться',
+        }),
+      ]),
+    );
+  });
 
   it('stock rejects an invalid calendar date', async () => {
     const res = await stockRoute.GET(get('/api/stock?date=2025-13-01'));
