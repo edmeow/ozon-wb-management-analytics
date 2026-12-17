@@ -1,0 +1,79 @@
+{
+  "products": [
+    { "id": 1, "internal_sku": "A", "name": "Товар А", "unit": "шт" },
+    { "id": 2, "internal_sku": "B", "name": "Товар Б", "unit": "шт" }
+  ],
+  "receipts": [
+    {
+      "id": 1,
+      "receipt_number": "П-001",
+      "supplier": "Поставщик 1",
+      "occurred_at": "2025-12-01",
+      "product_id": 1,
+      "quantity": 1,
+      "unit_cost_kop": 80000
+    },
+    {
+      "id": 2,
+      "receipt_number": "П-002",
+      "supplier": "Поставщик 1",
+      "occurred_at": "2025-12-03",
+      "product_id": 1,
+      "quantity": 3,
+      "unit_cost_kop": 100000
+    },
+    {
+      "id": 3,
+      "receipt_number": "П-003",
+      "supplier": "Поставщик 2",
+      "occurred_at": "2025-12-04",
+      "product_id": 2,
+      "quantity": 5,
+      "unit_cost_kop": 60000
+    }
+  ],
+  "sales": [
+    {
+      "id": 1,
+      "marketplace": "ozon",
+      "sale_number": "OZ-001",
+      "occurred_at": "2025-12-05",
+      "product_id": 1,
+      "quantity": 2,
+      "unit_price_kop": 150000,
+      "expenses": {
+        "commission_kop": 30000,
+        "logistics_kop": 10000,
+        "advertising_kop": 15000
+      }
+    },
+    {
+      "id": 2,
+      "marketplace": "wb",
+      "sale_number": "WB-001",
+      "occurred_at": "2025-12-06",
+      "product_id": 1,
+      "quantity": 1,
+      "unit_price_kop": 150000,
+      "expenses": {
+        "commission_kop": 15000,
+        "logistics_kop": 5000,
+        "advertising_kop": 10000
+      }
+    },
+    {
+      "id": 3,
+      "marketplace": "ozon",
+      "sale_number": "OZ-002",
+      "occurred_at": "2025-12-07",
+      "product_id": 2,
+      "quantity": 2,
+      "unit_price_kop": 120000,
+      "expenses": {
+        "commission_kop": 24000,
+        "logistics_kop": 12000,
+        "advertising_kop": 8000
+      }
+    }
+  ]
+}
