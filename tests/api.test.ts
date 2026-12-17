@@ -1431,4 +1431,101 @@ describe('POST /api/reset', () => {
       stock: { as_of: '2025-12-07', quantity: 4, value_kop: 280000 },
     });
   });
+
+  it('returns 500 INTERNAL_ERROR when seed replay fails with a domain error, rolling back', async () => {
+    db.exec(`
+      CREATE TRIGGER shrink_lot AFTER INSERT ON stock_lots
+      BEGIN
+        UPDATE stock_lots SET quantity_received = 1 WHERE id = NEW.id;
+      END
+    `);
+    const resetRoute = await import('@/app/api/reset/route');
+    try {
+      const res = await resetRoute.POST(
+        new Request('http://localhost/api/reset', { method: 'POST' }),
+      );
+      expect(res.status).toBe(500);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const raw = await res.text();
+      expect(JSON.parse(raw)).toEqual({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Внутренняя ошибка сервера',
+        },
+      });
+      expect(raw).not.toContain('INSUFFICIENT_STOCK');
+      expect(raw).not.toContain('Недостаточно');
+      expect(raw).not.toContain('stack');
+      const body = JSON.parse(raw) as ApiErrorBody;
+      expect(body.error.details).toBeUndefined();
+      expect(tableCounts()).toEqual(SEED_COUNTS);
+
+      const dashboard = await dashboardRoute.GET(get('/api/dashboard'));
+      expect(dashboard.status).toBe(200);
+      expect(await json<DashboardResponse>(dashboard)).toMatchObject({
+        period: { from: '2025-12-01', to: '2025-12-07' },
+        revenue_kop: 690000,
+        cost_kop: 400000,
+        expenses_kop: 129000,
+        profit_kop: 161000,
+        margin_pct: 23.33,
+        stock: { as_of: '2025-12-07', quantity: 4, value_kop: 280000 },
+      });
+    } finally {
+      db.exec('DROP TRIGGER shrink_lot');
+    }
+
+    const recovered = await resetRoute.POST(
+      new Request('http://localhost/api/reset', { method: 'POST' }),
+    );
+    expect(recovered.status).toBe(200);
+    expect(await json<ResetResponse>(recovered)).toEqual({
+      status: 'ok',
+      seeded: SEED_COUNTS,
+      period: { from: '2025-12-01', to: '2025-12-07' },
+    });
+    expect(tableCounts()).toEqual(SEED_COUNTS);
+  });
+
+  it('returns 500 INTERNAL_ERROR when seed insert aborts, rolls back, and recovers after trigger removal', async () => {
+    db.exec(`
+      CREATE TRIGGER fail_seed BEFORE INSERT ON stock_lots
+      BEGIN
+        SELECT RAISE(ABORT, 'seed failure');
+      END
+    `);
+    const resetRoute = await import('@/app/api/reset/route');
+    try {
+      const res = await resetRoute.POST(
+        new Request('http://localhost/api/reset', { method: 'POST' }),
+      );
+      expect(res.status).toBe(500);
+      expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const raw = await res.text();
+      expect(JSON.parse(raw)).toEqual({
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: 'Внутренняя ошибка сервера',
+        },
+      });
+      expect(raw).not.toContain('seed failure');
+      expect(raw).not.toContain('stack');
+      expect(tableCounts()).toEqual(SEED_COUNTS);
+    } finally {
+      db.exec('DROP TRIGGER fail_seed');
+    }
+
+    const recovered = await resetRoute.POST(
+      new Request('http://localhost/api/reset', { method: 'POST' }),
+    );
+    expect(recovered.status).toBe(200);
+    expect(await json<ResetResponse>(recovered)).toEqual({
+      status: 'ok',
+      seeded: SEED_COUNTS,
+      period: { from: '2025-12-01', to: '2025-12-07' },
+    });
+    expect(tableCounts()).toEqual(SEED_COUNTS);
+  });
 });
