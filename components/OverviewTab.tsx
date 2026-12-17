@@ -242,7 +242,10 @@ function MarketplaceProfitChart({ marketplaces }: { marketplaces: MarketplaceRep
     ...marketplaces.map((item) => (item.profit_kop < 0 ? -item.profit_kop : 0)),
   );
   const totalRange = maxPos + maxNeg;
-  const zeroX = labelWidth + (totalRange > 0 ? (maxPos / totalRange) * barAreaWidth : 0);
+  // Reserve left space for negative bars (maxNeg) and right space for positive
+  // bars (maxPos): leftmost bar starts at labelWidth, rightmost ends at
+  // labelWidth + barAreaWidth, so value labels at valueX never overlap bars.
+  const zeroX = labelWidth + (totalRange > 0 ? (maxNeg / totalRange) * barAreaWidth : 0);
   const scale = totalRange > 0 ? barAreaWidth / totalRange : 0;
 
   return (

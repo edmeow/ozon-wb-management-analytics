@@ -202,6 +202,92 @@ describe('OverviewTab', () => {
     expect(within(chart).getByText('200,00 ₽')).toBeInTheDocument();
   });
 
+  it('keeps seed profit bars within the bar area and value labels clear of them', () => {
+    render(<OverviewTab products={products} marketplaces={marketplaces} />);
+
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const bars = within(chart).getAllByTestId('marketplace-profit-bar');
+    expect(bars).toHaveLength(2);
+
+    for (const bar of bars) {
+      const x = Number(bar.getAttribute('x'));
+      const width = Number(bar.getAttribute('width'));
+      expect(x).toBeGreaterThanOrEqual(92);
+      expect(x + width).toBeLessThanOrEqual(328);
+      expect(width).toBeGreaterThan(0);
+    }
+
+    const ozonBar = chart.querySelector('[data-marketplace="ozon"]')!;
+    const wbBar = chart.querySelector('[data-marketplace="wb"]')!;
+    expect(Number(ozonBar.getAttribute('width'))).toBeGreaterThan(
+      Number(wbBar.getAttribute('width')),
+    );
+
+    const valueLabels = Array.from(chart.querySelectorAll('text')).filter((node) =>
+      (node.textContent ?? '').includes('₽'),
+    );
+    expect(valueLabels).toHaveLength(2);
+    for (const label of valueLabels) {
+      expect(Number(label.getAttribute('x'))).toBeGreaterThanOrEqual(328);
+      expect(Number(label.getAttribute('x'))).toBeLessThan(440);
+    }
+  });
+
+  it('places negative bars left of the baseline and stays inside the viewBox', () => {
+    render(
+      <OverviewTab
+        products={products}
+        marketplaces={[
+          marketplaces[0],
+          { ...marketplaces[1], profit_kop: -20000 },
+        ]}
+      />,
+    );
+
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const baseline = chart.querySelector('line')!;
+    const zeroX = Number(baseline.getAttribute('x1'));
+    const ozonBar = chart.querySelector('[data-marketplace="ozon"]')!;
+    const wbBar = chart.querySelector('[data-marketplace="wb"]')!;
+    const ozonX = Number(ozonBar.getAttribute('x'));
+    const ozonWidth = Number(ozonBar.getAttribute('width'));
+    const wbX = Number(wbBar.getAttribute('x'));
+    const wbWidth = Number(wbBar.getAttribute('width'));
+
+    expect(wbX).toBeGreaterThanOrEqual(92);
+    expect(wbX + wbWidth).toBeLessThanOrEqual(328);
+    expect(ozonX).toBeGreaterThanOrEqual(92);
+    expect(ozonX + ozonWidth).toBeLessThanOrEqual(328);
+    expect(ozonX).toBeCloseTo(zeroX, 5);
+    expect(wbX + wbWidth).toBeCloseTo(zeroX, 5);
+    expect(wbX).toBeLessThan(zeroX);
+    expect(ozonX).toBeGreaterThanOrEqual(zeroX);
+  });
+
+  it('keeps all-negative bars inside the viewBox', () => {
+    render(
+      <OverviewTab
+        products={products}
+        marketplaces={[
+          { ...marketplaces[0], profit_kop: -141000 },
+          { ...marketplaces[1], profit_kop: -20000 },
+        ]}
+      />,
+    );
+
+    const chart = screen.getByTestId('marketplace-profit-chart');
+    const bars = within(chart).getAllByTestId('marketplace-profit-bar');
+    expect(bars).toHaveLength(2);
+
+    for (const bar of bars) {
+      const x = Number(bar.getAttribute('x'));
+      const width = Number(bar.getAttribute('width'));
+      expect(x).toBeGreaterThanOrEqual(92);
+      expect(x + width).toBeLessThanOrEqual(328);
+      expect(width).toBeGreaterThan(0);
+    }
+  });
+
   it('renders a negative profit bar in red with its signed value', () => {
     render(
       <OverviewTab
