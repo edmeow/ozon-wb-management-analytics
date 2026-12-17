@@ -2,7 +2,6 @@
 
 import { Spin } from 'antd';
 import Link from 'next/link';
-import { ExpimLogo } from '@/components/brand/ExpimLogo';
 import { useDashboard } from '@/components/DashboardProvider';
 import { KpiCards } from '@/components/KpiCards';
 import { OverviewTab } from '@/components/OverviewTab';
@@ -43,7 +42,6 @@ export function OverviewPage() {
     sales,
     receipts,
     stock,
-    period,
     loading,
   } = useDashboard();
 
@@ -56,29 +54,6 @@ export function OverviewPage() {
 
   return (
     <div className="overview-page">
-      <section className="overview-hero" aria-labelledby="overview-hero-title">
-        <div className="overview-hero__brand">
-          <img
-            className="overview-hero__mark"
-            src="/expim-mark.svg"
-            alt=""
-            aria-hidden="true"
-          />
-          <ExpimLogo variant="light" size={44} />
-        </div>
-        <div className="overview-hero__copy">
-          <span className="expim-eyebrow expim-eyebrow--light">
-            EXPIM · Ozon и Wildberries
-          </span>
-          <h1 id="overview-hero-title" className="overview-hero__title">
-            Центр управления продажами
-          </h1>
-          <p className="overview-hero__subtitle">
-            {`Выручка, расходы, прибыль и остатки Ozon и Wildberries за период ${formatDate(period.from)} — ${formatDate(period.to)}.`}
-          </p>
-        </div>
-      </section>
-
       <section className="overview-section" aria-labelledby="overview-kpi-title">
         <div className="expim-section-heading">
           <div>

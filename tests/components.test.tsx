@@ -241,11 +241,13 @@ describe('AppHeader locale', () => {
 
     expect(document.querySelector('.app-header__actions')).not.toBeNull();
     expect(document.querySelector('.app-header__range-picker')).not.toBeNull();
+    expect(document.querySelector('.app-header__range-separator')).toHaveTextContent('—');
+    expect(document.querySelector('.ant-picker-range .anticon-swap-right')).toBeNull();
     const saleButton = screen.getByRole('button', { name: 'Добавить продажу' });
     expect(saleButton).toHaveClass('ant-btn-primary');
     expect(saleButton.querySelector('svg')).not.toBeNull();
     const receiptButton = screen.getByRole('button', { name: 'Добавить поступление' });
-    expect(receiptButton).not.toHaveClass('ant-btn-primary');
+    expect(receiptButton).toHaveClass('ant-btn-primary');
     expect(receiptButton.querySelector('svg')).not.toBeNull();
     expect(
       screen.getByRole('button', { name: 'Сбросить данные' }).querySelector('svg'),
@@ -273,7 +275,7 @@ describe('EXPIM brand foundation', () => {
     );
   });
 
-  it('renders sidebar links, active state, Telegram link and navigation callback', () => {
+  it('renders sidebar links, active state and navigation callback without channel links', () => {
     const onNavigate = vi.fn();
     render(<Sidebar activePath="/products" onNavigate={onNavigate} />);
 
@@ -294,8 +296,8 @@ describe('EXPIM brand foundation', () => {
     expect(active).toHaveClass('app-sidebar__link--active');
     expect(screen.getByRole('link', { name: 'Обзор' })).not.toHaveAttribute('aria-current');
 
-    const telegram = screen.getByRole('link', { name: 'Telegram-канал EXPIM' });
-    expect(telegram).toHaveAttribute('href', 'https://t.me/expiminfo');
+    expect(document.querySelector('a[href*="t.me"]')).toBeNull();
+    expect(screen.queryByText(/Telegram/i)).not.toBeInTheDocument();
 
     const operationsLink = screen.getByRole('link', { name: 'Операции' });
     const preventNavigation = (event: MouseEvent) => event.preventDefault();
@@ -321,16 +323,14 @@ describe('EXPIM brand foundation', () => {
     }
   });
 
-  it('renders footer brand, demo note and Telegram link', () => {
+  it('renders footer brand and demo note without channel links', () => {
     render(<AppFooter />);
 
     expect(screen.getByText('© 2026 EXPIM')).toBeInTheDocument();
     expect(screen.getByText('Управленческая аналитика')).toBeInTheDocument();
     expect(screen.getByText(/Демо-прототип/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Telegram-канал EXPIM' })).toHaveAttribute(
-      'href',
-      'https://t.me/expiminfo',
-    );
+    expect(document.querySelector('a[href*="t.me"]')).toBeNull();
+    expect(screen.queryByText(/Telegram/i)).not.toBeInTheDocument();
   });
 
   it('maps brand palette tokens in the Antd theme', () => {
@@ -700,15 +700,11 @@ describe('AppShell routes and persistence', () => {
 });
 
 describe('OverviewPage index', () => {
-  it('renders the EXPIM hero, quick links, KPI cards and charts', () => {
+  it('renders quick links, KPI cards and charts without the hero banner', () => {
     renderDashboard(initialData, '/');
 
-    const hero = document.querySelector('.overview-hero') as HTMLElement;
-    expect(hero).not.toBeNull();
-    expect(within(hero).getByText('Центр управления продажами')).toBeInTheDocument();
-    expect(within(hero).getByRole('img', { name: 'EXPIM' })).toBeInTheDocument();
-    expect(hero.querySelector('img[src="/expim-mark.svg"]')).not.toBeNull();
-    expect(within(hero).getAllByText(/Ozon и Wildberries/).length).toBeGreaterThan(0);
+    expect(document.querySelector('.overview-hero')).toBeNull();
+    expect(screen.queryByText('Центр управления продажами')).not.toBeInTheDocument();
 
     const quickLinks = document.querySelector('.overview-quick-links') as HTMLElement;
     expect(quickLinks).not.toBeNull();
@@ -765,7 +761,11 @@ describe('OverviewPage index', () => {
       screen.getByText('Доля выручки недоступна: выручка за период равна 0'),
     ).toBeInTheDocument();
     expect(screen.getAllByText('-600,00 ₽').length).toBeGreaterThan(0);
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(
+      Array.from(document.querySelectorAll('.expim-kpi-card__value')).some(
+        (element) => element.textContent === '—',
+      ),
+    ).toBe(true);
     expect(document.querySelectorAll('.expim-kpi-card')).toHaveLength(6);
   });
 });
@@ -1003,7 +1003,8 @@ describe('StockTable', () => {
     const rows = screen.getAllByRole('row');
     const firstLotRow = rows.find((row) => within(row).queryByText('01.12.2025'));
     expect(firstLotRow).toBeDefined();
-    expect(within(firstLotRow!).getByText('израсходована')).toBeInTheDocument();
+    expect(firstLotRow).toHaveClass('expim-stock-row--used');
+    expect(within(firstLotRow!).queryByText('израсходована')).not.toBeInTheDocument();
 
     expect(screen.getAllByText('2 800,00 ₽').length).toBeGreaterThan(0);
   });

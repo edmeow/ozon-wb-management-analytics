@@ -8,7 +8,6 @@ import {
   OverviewIcon,
   ProductsIcon,
   StockIcon,
-  TelegramIcon,
 } from '@/components/icons';
 
 interface SidebarProps {
@@ -72,19 +71,6 @@ export function Sidebar({ activePath, onNavigate }: SidebarProps) {
       </nav>
 
       <div className="app-sidebar__footer">
-        <a
-          className="app-sidebar__telegram"
-          href="https://t.me/expiminfo"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Telegram-канал EXPIM"
-        >
-          <TelegramIcon className="app-sidebar__icon" />
-          <span>
-            Telegram-канал
-            <small>@expiminfo</small>
-          </span>
-        </a>
         <p className="app-sidebar__tagline">
           Продажи, расходы и остатки Ozon и Wildberries в одном контуре.
         </p>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Table, Tag, Typography } from 'antd';
+import { Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { formatDate, formatRub } from '@/lib/format';
 import type { StockItem, StockResponse } from '@/lib/types';
@@ -69,16 +69,7 @@ export function StockTable({
       key: 'quantity_remaining',
       align: 'right',
       sorter: (a, b) => a.quantity_remaining - b.quantity_remaining,
-      render: (value: number) => (
-        <span>
-          {value} шт
-          {value === 0 && (
-            <Tag className="expim-tag expim-tag--muted" style={{ marginLeft: 8 }}>
-              израсходована
-            </Tag>
-          )}
-        </span>
-      ),
+      render: (value: number) => `${value} шт`,
     },
     {
       title: 'Себестоимость ед.',
@@ -117,6 +108,9 @@ export function StockTable({
       columns={applySortOrders(columns)}
       dataSource={data.items}
       loading={loading}
+      rowClassName={(item) =>
+        item.quantity_remaining === 0 ? 'expim-stock-row--used' : ''
+      }
       onChange={handleTableChange}
       pagination={false}
       locale={{ emptyText: EMPTY_TEXT }}

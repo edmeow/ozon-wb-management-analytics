@@ -62,14 +62,6 @@ export function StockIcon(props: IconProps) {
   );
 }
 
-export function TelegramIcon(props: IconProps) {
-  return (
-    <svg {...baseProps} {...props}>
-      <path d="M21 4 3 11l6 2.5L18 7l-7 8.5V20l3-3 3.5 2.5L21 4Z" />
-    </svg>
-  );
-}
-
 export function MenuIcon(props: IconProps) {
   return (
     <svg {...baseProps} {...props}>

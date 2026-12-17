@@ -15,14 +15,6 @@ export function AppFooter() {
         Демо-прототип: показатели и остатки рассчитываются локальным API и могут быть
         сброшены к тестовому набору данных.
       </p>
-      <a
-        className="app-footer__link"
-        href="https://t.me/expiminfo"
-        target="_blank"
-        rel="noreferrer"
-      >
-        Telegram-канал EXPIM
-      </a>
     </footer>
   );
 }

@@ -93,6 +93,11 @@ export function AppHeader({
           presets={PRESETS}
           disabled={busy}
           allowClear={false}
+          separator={
+            <span className="app-header__range-separator" aria-hidden="true">
+              —
+            </span>
+          }
           onChange={handleChange}
         />
         <Button
@@ -105,6 +110,7 @@ export function AppHeader({
           Добавить продажу
         </Button>
         <Button
+          type="primary"
           className="app-header__action-button"
           icon={<PlusIcon />}
           onClick={onAddReceipt}
