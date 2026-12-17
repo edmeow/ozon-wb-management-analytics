@@ -663,6 +663,56 @@ describe('ProductsTable', () => {
   });
 });
 
+describe('ProductsTable reset state', () => {
+  it('blocks opening the product sales drawer while resetting', () => {
+    const onOpenSale = vi.fn();
+    render(
+      <ProductsTable
+        items={products}
+        sales={sales}
+        resetting
+        onOpenSale={onOpenSale}
+      />,
+    );
+
+    const productButton = screen.getByRole('button', {
+      name: 'Открыть продажи товара «Товар А»',
+    });
+    expect(productButton).toBeDisabled();
+    fireEvent.click(productButton);
+    fireEvent.click(screen.getByText('A'));
+    expect(screen.queryByText('Продажи товара «Товар А»')).not.toBeInTheDocument();
+    expect(onOpenSale).not.toHaveBeenCalled();
+  });
+
+  it('disables sale details in an open product drawer while resetting', () => {
+    const onOpenSale = vi.fn();
+    const tree = (resetting: boolean) => (
+      <ProductsTable
+        items={products}
+        sales={sales}
+        resetting={resetting}
+        onOpenSale={onOpenSale}
+      />
+    );
+    const { rerender } = render(tree(false));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Открыть продажи товара «Товар А»' }),
+    );
+    const drawer = screen
+      .getByText('Продажи товара «Товар А»')
+      .closest('.ant-drawer') as HTMLElement;
+    expect(within(drawer).getByRole('button', { name: 'Детали' })).toBeEnabled();
+
+    rerender(tree(true));
+
+    const detailsButton = within(drawer).getByRole('button', { name: 'Детали' });
+    expect(detailsButton).toBeDisabled();
+    fireEvent.click(detailsButton);
+    expect(onOpenSale).not.toHaveBeenCalled();
+  });
+});
+
 describe('ProductsTable stale state after open', () => {
 
   it('ignores row clicks and disables the product button while stale', () => {
@@ -1348,6 +1398,17 @@ describe('DashboardClient reset', () => {
     expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).toBeNull();
     expect(visibleSpinCount()).toBe(1);
 
+    const spinnerCounts: number[] = [];
+    const observer = new MutationObserver(() => {
+      spinnerCounts.push(visibleSpinCount());
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+
     await act(async () => {
       resetRequest.resolve(
         jsonResponse({
@@ -1362,6 +1423,13 @@ describe('DashboardClient reset', () => {
     await waitFor(() => {
       expect(document.querySelector('.ant-table-wrapper .ant-spin-spinning')).not.toBeNull();
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    observer.disconnect();
+    expect(spinnerCounts.length).toBeGreaterThan(0);
+    expect(spinnerCounts.every((count) => count === 1)).toBe(true);
+
     const resetButtonDuringSnapshot = screen.getByRole('button', { name: 'Сбросить данные' });
     expect(resetButtonDuringSnapshot).toBeDisabled();
     expect(resetButtonDuringSnapshot).not.toHaveClass('ant-btn-loading');
@@ -1482,6 +1550,43 @@ describe('DashboardClient single loading indicator', () => {
       expect(screen.getByRole('button', { name: 'Сбросить данные' })).toBeEnabled();
     });
   });
+
+  it('shows only one expanded sale details spinner when two sales are expanded', async () => {
+    const firstDetails = deferred<Response>();
+    const secondDetails = deferred<Response>();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url === '/api/sales/1/details') return firstDetails.promise;
+      if (url === '/api/sales/3/details') return secondDetails.promise;
+      return mockReadableDashboard()(input, init);
+    });
+
+    renderInApp(<DashboardClient initialData={initialData} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Операции' }));
+    fireEvent.click(document.querySelectorAll('.ant-table-row-expand-icon')[0]);
+    await waitFor(() => {
+      expect(document.querySelector('.ant-table-expanded-row .ant-spin-spinning')).not.toBeNull();
+    });
+    expect(visibleSpinCount()).toBe(1);
+
+    fireEvent.click(document.querySelectorAll('.ant-table-row-expand-icon')[1]);
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith('/api/sales/3/details', expect.anything());
+    });
+    expect(document.querySelectorAll('.ant-table-expanded-row .ant-spin-spinning')).toHaveLength(1);
+    expect(visibleSpinCount()).toBe(1);
+
+    await act(async () => {
+      firstDetails.resolve(jsonResponse(saleDetails(1, '2025-12-01', 55000)));
+      await firstDetails.promise;
+    });
+    await act(async () => {
+      secondDetails.resolve(jsonResponse(saleDetails(3, '2025-12-01', 55000)));
+      await secondDetails.promise;
+    });
+    expect(visibleSpinCount()).toBe(0);
+  });
+
 });
 
 describe('ReceiptFormModal', () => {

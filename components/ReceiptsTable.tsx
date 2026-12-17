@@ -8,11 +8,16 @@ import type { ReceiptItem } from '@/lib/types';
 interface ReceiptsTableProps {
   items: ReceiptItem[];
   loading?: boolean;
+  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
 
-export function ReceiptsTable({ items, loading = false }: ReceiptsTableProps) {
+export function ReceiptsTable({
+  items,
+  loading = false,
+  resetting = false,
+}: ReceiptsTableProps) {
   const columns: ColumnsType<ReceiptItem> = [
     {
       title: 'Дата',
@@ -73,6 +78,7 @@ export function ReceiptsTable({ items, loading = false }: ReceiptsTableProps) {
 
   return (
     <Table<ReceiptItem>
+      key={loading && resetting ? 'reset-loading' : 'table'}
       rowKey={(item) => `${item.id}-${item.lot_id}`}
       columns={columns}
       dataSource={items}

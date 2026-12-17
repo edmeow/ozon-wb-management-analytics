@@ -12,6 +12,7 @@ interface ProductsTableProps {
   sales: SaleItem[];
   loading?: boolean;
   stale?: boolean;
+  resetting?: boolean;
   onOpenSale: (saleId: number) => void;
 }
 
@@ -27,7 +28,7 @@ const marginComparator = (a: ProductReportItem, b: ProductReportItem) =>
 
 const productSalesColumns = (
   onOpenSale: (saleId: number) => void,
-  stale: boolean,
+  blocked: boolean,
 ): ColumnsType<SaleItem> => [
   {
     title: 'Дата',
@@ -93,7 +94,7 @@ const productSalesColumns = (
       <Button
         size="small"
         onClick={() => onOpenSale(sale.id)}
-        disabled={stale}
+        disabled={blocked}
       >
         Детали
       </Button>
@@ -106,9 +107,11 @@ export function ProductsTable({
   sales,
   loading = false,
   stale = false,
+  resetting = false,
   onOpenSale,
 }: ProductsTableProps) {
   const [selectedProduct, setSelectedProduct] = useState<ProductReportItem | null>(null);
+  const drilldownBlocked = stale || resetting;
 
   useEffect(() => {
     if (stale) setSelectedProduct(null);
@@ -123,10 +126,10 @@ export function ProductsTable({
           <Button
             type="link"
             aria-label={`Открыть продажи товара «${item.name}»`}
-            disabled={stale}
+            disabled={drilldownBlocked}
             onClick={(event) => {
               event.stopPropagation();
-              if (!stale) setSelectedProduct(item);
+              if (!drilldownBlocked) setSelectedProduct(item);
             }}
             style={{ padding: 0, height: 'auto', whiteSpace: 'normal', textAlign: 'left' }}
           >
@@ -245,6 +248,7 @@ export function ProductsTable({
   return (
     <>
       <Table<ProductReportItem>
+        key={loading && resetting ? 'reset-loading' : 'table'}
         rowKey="product_id"
         columns={columns}
         dataSource={items}
@@ -254,9 +258,9 @@ export function ProductsTable({
         scroll={{ x: 1100 }}
         onRow={(record) => ({
           onClick: () => {
-            if (!stale) setSelectedProduct(record);
+            if (!drilldownBlocked) setSelectedProduct(record);
           },
-          style: { cursor: stale ? 'default' : 'pointer' },
+          style: { cursor: drilldownBlocked ? 'default' : 'pointer' },
         })}
         summary={() => (
           <Table.Summary fixed>
@@ -284,7 +288,7 @@ export function ProductsTable({
         <Table<SaleItem>
           rowKey="id"
           size="small"
-          columns={productSalesColumns(onOpenSale, stale)}
+          columns={productSalesColumns(onOpenSale, drilldownBlocked)}
           dataSource={productSales}
           pagination={false}
           locale={{ emptyText: EMPTY_TEXT }}

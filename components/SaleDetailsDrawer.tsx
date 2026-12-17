@@ -14,6 +14,7 @@ import type {
 interface SaleDetailsDrawerProps {
   saleId: number | null;
   stale?: boolean;
+  resetting?: boolean;
   onClose: () => void;
 }
 
@@ -66,12 +67,13 @@ const allocationColumns: ColumnsType<SaleDetailsAllocation> = [
 export function SaleDetailsDrawer({
   saleId,
   stale = false,
+  resetting = false,
   onClose,
 }: SaleDetailsDrawerProps) {
   const [data, setData] = useState<SaleDetailsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<DrawerError | null>(null);
-  const activeSaleId = stale ? null : saleId;
+  const activeSaleId = stale || resetting ? null : saleId;
 
   useEffect(() => {
     if (activeSaleId === null) {

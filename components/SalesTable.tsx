@@ -75,6 +75,7 @@ export function SalesTable({
   const [detailsCache, setDetailsCache] = useState<Record<number, SaleDetailsResponse>>({});
   const [detailsLoading, setDetailsLoading] = useState<Record<number, boolean>>({});
   const [detailsErrors, setDetailsErrors] = useState<Record<number, string>>({});
+  const [activeDetailsId, setActiveDetailsId] = useState<number | null>(null);
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
   const requestTokensRef = useRef<Record<number, number>>({});
@@ -87,6 +88,7 @@ export function SalesTable({
     setDetailsCache({});
     setDetailsLoading({});
     setDetailsErrors({});
+    setActiveDetailsId(null);
   }, [items, stale]);
 
   const loadDetails = async (saleId: number) => {
@@ -124,8 +126,9 @@ export function SalesTable({
   const handleExpand = (expanded: boolean, record: SaleItem) => {
     if (stale || resetting) return;
     setExpandedRowKeys((prev) =>
-      expanded ? [...prev, record.id] : prev.filter((key) => key !== record.id),
+      expanded ? [record.id] : prev.filter((key) => key !== record.id),
     );
+    setActiveDetailsId((prev) => (expanded ? record.id : prev === record.id ? null : prev));
     if (expanded && !detailsCache[record.id]) {
       void loadDetails(record.id);
     }
@@ -147,6 +150,7 @@ export function SalesTable({
       );
     }
     if (isLoading || !entry) {
+      if (activeDetailsId !== record.id) return null;
       return (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}>
           <Spin />
@@ -304,6 +308,7 @@ export function SalesTable({
 
   return (
     <Table<SaleItem>
+      key={loading && resetting ? 'reset-loading' : 'table'}
       rowKey="id"
       columns={columns}
       dataSource={items}

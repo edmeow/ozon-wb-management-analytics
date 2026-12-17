@@ -159,6 +159,11 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
   const defaultDate = period.to ?? dayjs().format('YYYY-MM-DD');
 
+  const handleOpenSaleDetails = (saleId: number) => {
+    if (viewStale || resetting) return;
+    setSaleDetailsId(saleId);
+  };
+
   const handleReceiptSuccess = () => {
     setViewStale(true);
     setSaleDetailsId(null);
@@ -175,6 +180,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
 
   const handleReset = async () => {
     setResetting(true);
+    setSaleDetailsId(null);
     // Invalidate every outstanding read before the reset request starts.
     refreshSeqRef.current += 1;
     stockSeqRef.current += 1;
@@ -188,9 +194,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       setReceiptOpen(false);
       setSaleOpen(false);
       setSaleDetailsId(null);
-      // Hand the single loading indicator from the reset button to the view
-      // spinner for the follow-up snapshot; both state updates batch together.
-      setResetting(false);
+      // Keep `resetting` true while the snapshot starts so the header spinner
+      // remains conditionally rendered until `loading` takes over with no gap.
       await refreshAll(response.period.from, response.period.to, response.period.to);
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Не удалось выполнить запрос');
@@ -283,7 +288,10 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                   key: 'overview',
                   label: 'Обзор',
                   children: (
-                    <Spin spinning={loading}>
+                    <Spin
+                      key={loading && resetting ? 'reset-loading' : 'overview'}
+                      spinning={loading}
+                    >
                       <OverviewTab
                         products={products.items}
                         marketplaces={marketplaces.items}
@@ -300,7 +308,8 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                       sales={sales.items}
                       loading={loading}
                       stale={viewStale}
-                      onOpenSale={setSaleDetailsId}
+                      resetting={resetting}
+                      onOpenSale={handleOpenSaleDetails}
                     />
                   ),
                 },
@@ -308,7 +317,11 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                   key: 'marketplaces',
                   label: 'Маркетплейсы',
                   children: (
-                    <MarketplacesTable items={marketplaces.items} loading={loading} />
+                    <MarketplacesTable
+                      items={marketplaces.items}
+                      loading={loading}
+                      resetting={resetting}
+                    />
                   ),
                 },
                 {
@@ -343,7 +356,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                                 loading={loading}
                                 stale={viewStale}
                                 resetting={resetting}
-                                onOpenDetails={setSaleDetailsId}
+                                onOpenDetails={handleOpenSaleDetails}
                               />
                             ),
                           },
@@ -351,7 +364,11 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                             key: 'receipts',
                             label: 'Поступления',
                             children: (
-                              <ReceiptsTable items={receipts.items} loading={loading} />
+                              <ReceiptsTable
+                                items={receipts.items}
+                                loading={loading}
+                                resetting={resetting}
+                              />
                             ),
                           },
                         ]}
@@ -398,7 +415,11 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
                           description={stockError}
                         />
                       )}
-                      <StockTable data={stock} loading={loading || stockLoading} />
+                      <StockTable
+                        data={stock}
+                        loading={loading || stockLoading}
+                        resetting={resetting}
+                      />
                     </Space>
                   ),
                 },
@@ -410,6 +431,7 @@ export function DashboardClient({ initialData }: DashboardClientProps) {
       <SaleDetailsDrawer
         saleId={saleDetailsId}
         stale={viewStale}
+        resetting={resetting}
         onClose={() => setSaleDetailsId(null)}
       />
       <ReceiptFormModal

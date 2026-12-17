@@ -8,11 +8,16 @@ import type { StockItem, StockResponse } from '@/lib/types';
 interface StockTableProps {
   data: StockResponse;
   loading?: boolean;
+  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных на выбранную дату';
 
-export function StockTable({ data, loading = false }: StockTableProps) {
+export function StockTable({
+  data,
+  loading = false,
+  resetting = false,
+}: StockTableProps) {
   const columns: ColumnsType<StockItem> = [
     {
       title: 'Товар',
@@ -104,6 +109,7 @@ export function StockTable({ data, loading = false }: StockTableProps) {
 
   return (
     <Table<StockItem>
+      key={loading && resetting ? 'reset-loading' : 'table'}
       rowKey={(item) => `${item.lot_id}`}
       columns={columns}
       dataSource={data.items}

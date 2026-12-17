@@ -9,6 +9,7 @@ import type { Marketplace, MarketplaceReportItem } from '@/lib/types';
 interface MarketplacesTableProps {
   items: MarketplaceReportItem[];
   loading?: boolean;
+  resetting?: boolean;
 }
 
 const EMPTY_TEXT = 'Нет данных за выбранный период';
@@ -21,7 +22,11 @@ const MARKETPLACE_META: Record<Marketplace, { label: string; color: string }> = 
 const marginComparator = (a: MarketplaceReportItem, b: MarketplaceReportItem) =>
   (a.margin_pct ?? Number.NEGATIVE_INFINITY) - (b.margin_pct ?? Number.NEGATIVE_INFINITY);
 
-export function MarketplacesTable({ items, loading = false }: MarketplacesTableProps) {
+export function MarketplacesTable({
+  items,
+  loading = false,
+  resetting = false,
+}: MarketplacesTableProps) {
   const columns: ColumnsType<MarketplaceReportItem> = [
     {
       title: 'Площадка',
@@ -96,6 +101,7 @@ export function MarketplacesTable({ items, loading = false }: MarketplacesTableP
 
   return (
     <Table<MarketplaceReportItem>
+      key={loading && resetting ? 'reset-loading' : 'table'}
       rowKey="marketplace"
       columns={columns}
       dataSource={items}

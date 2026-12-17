@@ -87,7 +87,9 @@ export function AppHeader({
           <Button
             danger
             disabled={busy}
-            icon={resetting ? <Spin size="small" aria-hidden="true" /> : undefined}
+            icon={
+              resetting && !loading ? <Spin size="small" aria-hidden="true" /> : undefined
+            }
           >
             Сбросить данные
           </Button>
